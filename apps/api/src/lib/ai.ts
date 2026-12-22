@@ -6,11 +6,14 @@ import { currentAudience, adaptSystemPrompt } from "./audience";
 // Client Anthropic creato solo al primo utilizzo: cosi' il server si avvia
 // anche se la chiave non e' impostata, e sono solo le funzioni AI a fallire
 // (con un errore chiaro) invece di far crashare l'intero server all'avvio.
+/** Un errore dell'assistente: il messaggio e' scritto per chi usa Sillabo. */
+export class AiError extends Error {}
+
 let _anthropic: Anthropic | null = null;
 function getAnthropic(): Anthropic {
   if (!_anthropic) {
     if (!process.env.ANTHROPIC_API_KEY) {
-      throw new Error("ANTHROPIC_API_KEY non impostata: le funzioni AI non sono disponibili");
+      throw new AiError("L'assistente non e' configurato su questo server (manca ANTHROPIC_API_KEY).");
     }
     _anthropic = new Anthropic();
   }
@@ -28,7 +31,13 @@ async function createMessage(
 ): Promise<Anthropic.Message> {
   const kind = await currentAudience();
   const system = typeof params.system === "string" ? adaptSystemPrompt(params.system, kind) : params.system;
-  return getAnthropic().messages.create({ ...params, system });
+  const client = getAnthropic();
+  try {
+    return await client.messages.create({ ...params, system });
+  } catch (err) {
+    logger.error({ err }, "Chiamata all'assistente fallita");
+    throw new AiError("L'assistente in questo momento non risponde. Riprova tra poco.");
+  }
 }
 
 export function extractJson<T>(text: string): T {
@@ -43,7 +52,7 @@ export function extractJson<T>(text: string): T {
     return JSON.parse(slice.trim()) as T;
   } catch {
     // Tipicamente accade quando la risposta e' stata troncata dal limite di token.
-    throw new Error("La risposta dell'AI e' incompleta o non in formato valido. Riprova.");
+    throw new AiError("La risposta dell'AI e' incompleta o non in formato valido. Riprova.");
   }
 }
 
@@ -107,7 +116,7 @@ export async function generateActiveRecallQuestions(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   const parsed = extractJson<GeneratedQuestion[]>(textBlock.text).map((q) => ({ ...q, hints: normalizeHints(q.hints) }));
@@ -144,7 +153,7 @@ export async function gradeQuizAnswer(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   return extractJson<GradedAnswerResult>(textBlock.text);
@@ -207,7 +216,7 @@ export async function classifyCurriculumTopic(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   return parseCurriculumTag(extractJson<unknown>(textBlock.text), candidates);
@@ -217,7 +226,7 @@ export async function classifyCurriculumTopic(
 export function parseCurriculumTag(raw: unknown, candidates: ObjectiveCandidate[]): CurriculumTagResult {
   const parsed = CurriculumTagSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new Error("La classificazione dell'AI non e' nel formato atteso.");
+    throw new AiError("La classificazione dell'AI non e' nel formato atteso.");
   }
   const allowed = new Set(candidates.map((c) => c.code));
   const objectiveCodes = Array.from(new Set(parsed.data.objectiveCodes.filter((c) => allowed.has(c)))).slice(0, 5);
@@ -249,7 +258,7 @@ export async function generateSimplifiedContent(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   return textBlock.text.trim();
@@ -315,7 +324,7 @@ export async function generateWrittenExamPrompt(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   return { prompt: textBlock.text.trim() };
@@ -440,13 +449,13 @@ export async function gradeWrittenExam(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   const raw = extractJson<Record<string, unknown>>(textBlock.text);
   const graded = WrittenExamGradeSchema.safeParse(raw);
   if (!graded.success) {
-    throw new Error("La correzione dell'AI non e' nel formato atteso. Riprova.");
+    throw new AiError("La correzione dell'AI non e' nel formato atteso. Riprova.");
   }
   return { ...graded.data, rubricScores: raw.rubricScores, diagnosis: parseDiagnosis(raw.diagnosis, candidates) };
 }
@@ -480,7 +489,7 @@ export async function generateRubric(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   return extractJson<{ criteria?: unknown }>(textBlock.text).criteria;
 }
 
@@ -529,7 +538,7 @@ export async function nextOralExamTurn(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
 
   return extractJson<OralTurnResult>(textBlock.text);
@@ -545,7 +554,9 @@ export async function askTeacherAssistant(
     max_tokens: 1500,
     system:
       "Sei l'assistente didattico di Sillabo per un docente italiano. Rispondi in italiano, in modo concreto e sintetico, " +
-      "basandoti ESCLUSIVAMENTE sui dati della classe forniti qui sotto. Cita nomi di studenti, materiali e argomenti reali quando rilevante. " +
+      "basandoti ESCLUSIVAMENTE sui dati della classe forniti qui sotto. Cita materiali e argomenti reali quando rilevante. " +
+      "Gli studenti sono indicati con un codice (\"Studente 3\"): se ne parli, scrivi il codice esattamente cosi'. " +
+      "Parla di argomenti e obiettivi da riprendere: non fare previsioni sulle persone, classifiche o elenchi di studenti a rischio. " +
       "Se i dati non bastano per rispondere, dillo chiaramente e suggerisci cosa far svolgere agli studenti per raccogliere il dato. " +
       "Concludi, quando ha senso, con un suggerimento didattico azionabile (es. cosa rispiegare nella prossima lezione).\n\n" +
       `DATI DELLE CLASSI DEL DOCENTE:\n${classSnapshot}`,
@@ -557,7 +568,7 @@ export async function askTeacherAssistant(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
   return textBlock.text.trim();
 }
@@ -591,7 +602,7 @@ export async function askStudyTutor(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
   return textBlock.text.trim();
 }
@@ -659,12 +670,12 @@ export async function correctPhotoHomework(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
   const raw = extractJson<Record<string, unknown>>(textBlock.text);
   const parsed = PhotoCorrectionSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new Error("La correzione dell'AI non e' nel formato atteso. Riprova.");
+    throw new AiError("La correzione dell'AI non e' nel formato atteso. Riprova.");
   }
   return { ...parsed.data, diagnosis: parseDiagnosis(raw.diagnosis, candidates) };
 }
@@ -685,7 +696,6 @@ export interface NoticeDraftResult {
 export async function draftClassNotice(
   hint: string,
   className: string,
-  teacherName: string,
 ): Promise<NoticeDraftResult> {
   const message = await createMessage({
     model: MODEL,
@@ -700,7 +710,7 @@ export async function draftClassNotice(
       {
         role: "user",
         content:
-          `Classe: ${className}\nDocente: ${teacherName}\n` +
+          `Classe: ${className}\n` +
           `Appunti del docente: ${hint}\n\n` +
           `Rispondi con JSON: {"title": "titolo breve", "body": "testo dell'avviso"}`,
       },
@@ -709,7 +719,7 @@ export async function draftClassNotice(
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
   return extractJson<NoticeDraftResult>(textBlock.text);
 }
@@ -717,6 +727,9 @@ export async function draftClassNotice(
 export interface GiudizioResult {
   giudizio: string;
 }
+
+/** Segnaposto del nome: al modello il nome dello studente non arriva mai. */
+const NAME_PLACEHOLDER = "[Nome]";
 
 /**
  * Bozza del giudizio globale per lo scrutinio.
@@ -737,6 +750,7 @@ export async function draftGiudizio(input: {
   periodLabel: string;
   bySubject: Array<{ subject: string; average: number; count: number }>;
   overallAverage: number | null;
+  gradeScale: string;
   gradesCount: number;
   trend: { first: number; last: number } | null;
   practice: { attempts: number; accuracyPercent: number | null };
@@ -763,13 +777,14 @@ export async function draftGiudizio(input: {
       "3) Non formulare ipotesi diagnostiche, non parlare di disturbi o certificazioni, non giudicare la persona: parla del rendimento osservato. " +
       "4) Se le prove sono poche, scrivilo con franchezza invece di riempire con frasi di circostanza. " +
       "5) Cita le materie per nome quando i dati lo consentono. " +
+      `6) Dove serve il nome dello studente scrivi ${NAME_PLACEHOLDER}. ` +
       "Rispondi SOLO con JSON valido.",
     messages: [
       {
         role: "user",
         content:
-          `Studente: ${input.studentName}\nClasse: ${input.className} (${input.gradeLevel})\nPeriodo: ${input.periodLabel}\n` +
-          `Valutazioni firmate dai docenti: ${input.gradesCount}\n` +
+          `Classe: ${input.className} (${input.gradeLevel})\nPeriodo: ${input.periodLabel}\n` +
+          `Valutazioni firmate dai docenti: ${input.gradesCount} (voti in ${input.gradeScale}${input.gradeScale === "trentesimi" ? ", 31 = 30 e lode" : ""})\n` +
           `Medie per materia: ${materie}\n` +
           `Media complessiva: ${input.overallAverage ?? "non calcolabile"}\n` +
           `Andamento: ${andamento}\n` +
@@ -781,9 +796,10 @@ export async function draftGiudizio(input: {
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
-    throw new Error("Anthropic non ha restituito testo");
+    throw new AiError("L'assistente non ha risposto. Riprova.");
   }
-  return extractJson<GiudizioResult>(textBlock.text);
+  const { giudizio } = extractJson<GiudizioResult>(textBlock.text);
+  return { giudizio: typeof giudizio === "string" ? giudizio.replaceAll(NAME_PLACEHOLDER, input.studentName) : giudizio };
 }
 
 export interface RecoveryQuestionDraft {
@@ -809,7 +825,7 @@ export const RecoveryQuestionsSchema = z.object({
 /** Tiene solo le domande ben formate e riferite a un obiettivo richiesto. */
 export function parseRecoveryQuestions(raw: unknown, codes: string[]): RecoveryQuestionDraft[] {
   const parsed = RecoveryQuestionsSchema.safeParse(raw);
-  if (!parsed.success) throw new Error("Le domande proposte dall'AI non sono nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("Le domande proposte dall'AI non sono nel formato atteso. Riprova.");
   const allowed = new Set(codes);
   return parsed.data.questions
     .filter((q) => allowed.has(q.objectiveCode))
@@ -853,7 +869,7 @@ export async function generateRecoveryQuestions(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   return parseRecoveryQuestions(
     extractJson<unknown>(textBlock.text),
     input.objectives.map((o) => o.code),
@@ -867,7 +883,7 @@ export const HintsDraftSchema = z.object({
 /** Tiene solo gli aiuti riferiti a una domanda richiesta, ripuliti. */
 export function parseHintsDraft(raw: unknown, ids: number[]): Map<number, string[]> {
   const parsed = HintsDraftSchema.safeParse(raw);
-  if (!parsed.success) throw new Error("Gli aiuti proposti dall'AI non sono nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("Gli aiuti proposti dall'AI non sono nel formato atteso. Riprova.");
   const allowed = new Set(ids);
   const out = new Map<number, string[]>();
   for (const item of parsed.data.items) {
@@ -907,7 +923,7 @@ export async function generateHints(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   return parseHintsDraft(
     extractJson<unknown>(textBlock.text),
     input.questions.map((q) => q.id),
@@ -951,9 +967,9 @@ export async function draftRecoveryActivity(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const parsed = ActivityDraftSchema.safeParse(extractJson<unknown>(textBlock.text));
-  if (!parsed.success) throw new Error("La bozza dell'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("La bozza dell'AI non e' nel formato atteso. Riprova.");
   return parsed.data;
 }
 
@@ -986,9 +1002,9 @@ export async function generateFollowupExam(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const parsed = FollowupExamSchema.safeParse(extractJson<unknown>(textBlock.text));
-  if (!parsed.success) throw new Error("La verifica proposta dall'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("La verifica proposta dall'AI non e' nel formato atteso. Riprova.");
   return parsed.data.prompt;
 }
 
@@ -1079,7 +1095,7 @@ export async function askCourseAssistant(input: {
         .map((b) => b.text)
         .join("\n")
         .trim();
-      if (!text) throw new Error("Anthropic non ha restituito testo");
+      if (!text) throw new AiError("L'assistente non ha risposto. Riprova.");
       return { answer: text, usedPassages: used };
     }
     messages.push({ role: "assistant", content: message.content });
@@ -1095,7 +1111,7 @@ export async function askCourseAssistant(input: {
     }
     messages.push({ role: "user", content: results });
   }
-  throw new Error("L'assistente non e' riuscito a concludere la risposta");
+  throw new AiError("L'assistente non e' riuscito a concludere la risposta");
 }
 
 /**
@@ -1129,9 +1145,9 @@ export async function draftMaterialTool(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const text = textBlock.text.trim();
-  if (text.length < 20) throw new Error("La bozza dell'AI e' troppo breve. Riprova.");
+  if (text.length < 20) throw new AiError("La bozza dell'AI e' troppo breve. Riprova.");
   return text;
 }
 
@@ -1183,7 +1199,7 @@ export async function generateInvalsiTest(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   return extractJson<unknown>(textBlock.text);
 }
 
@@ -1253,7 +1269,7 @@ export async function summarizeGuidedSession(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   return parseGuidedSummary(
     extractJson<unknown>(textBlock.text),
     input.objectives.map((o) => o.code),
@@ -1313,8 +1329,8 @@ export async function generateReviewPlan(input: {
     ],
   });
   const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") throw new Error("Anthropic non ha restituito testo");
+  if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const parsed = ReviewPlanSchema.safeParse(extractJson<unknown>(textBlock.text));
-  if (!parsed.success) throw new Error("Il piano proposto dall'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("Il piano proposto dall'AI non e' nel formato atteso. Riprova.");
   return parsed.data;
 }

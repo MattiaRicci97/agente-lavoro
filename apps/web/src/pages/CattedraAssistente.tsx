@@ -13,10 +13,10 @@ interface ChatMessage {
 }
 
 const SUGGESTIONS = [
-  "Chi è in difficoltà e su cosa?",
+  "Quali argomenti sono più difficili per la classe?",
   "Su quali argomenti devo insistere nella prossima lezione?",
   "Come sta andando la classe rispetto alla settimana scorsa?",
-  "Quali studenti non si esercitano da più di una settimana?",
+  "Su quali materiali ci si è esercitati meno?",
 ];
 
 export default function CattedraAssistente() {

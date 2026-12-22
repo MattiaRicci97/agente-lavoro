@@ -41,6 +41,13 @@ export function formatGrade(grade: number | null | undefined, scale: GradeScale)
   return `${grade}/10`;
 }
 
+/** Media di voti nella stessa scala; la lode conta 30. */
+export function averageOf(grades: number[], scale: GradeScale): number | null {
+  if (!grades.length) return null;
+  const sum = grades.reduce((s, g) => s + (scale === "trentesimi" ? Math.min(30, g) : g), 0);
+  return Math.round((sum / grades.length) * 10) / 10;
+}
+
 /** Solo il numero ("27", "30L") e la base ("/30"), per i riquadri grandi. */
 export function gradeParts(grade: number | null | undefined, scale: GradeScale): { value: string; base: string } {
   const base = scale === "trentesimi" ? "/30" : scale === "centesimi" ? "/100" : "/10";

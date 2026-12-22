@@ -5,8 +5,9 @@
  *  1. abilita RLS su tutte le tabelle applicative, cosi' l'API pubblica
  *     PostgREST di Supabase non le espone con la chiave anon
  *     (l'app le raggiunge via connessione Postgres diretta, che non e' soggetta a RLS);
- *  2. crea il bucket privato "materials" su Supabase Storage, con policy che
- *     permettono upload e download ai soli utenti autenticati;
+ *  2. crea il bucket privato "materials" su Supabase Storage: ognuno carica
+ *     nella propria cartella; un file lo leggono chi l'ha caricato e, se e' una
+ *     foto o una registrazione consegnata, i docenti della sua classe;
  *  3. carica il catalogo dei moduli della super-app (se non gia' presente);
  *  4. carica il catalogo base degli obiettivi di apprendimento (bozze da
  *     rivedere: il seed non tocca mai un obiettivo gia' confermato da un docente).
@@ -478,15 +479,46 @@ async function main() {
          VALUES ('materials', 'materials', false)
          ON CONFLICT (id) DO NOTHING`,
       );
+      // Lo schema privato non e' esposto dall'API pubblica; la funzione legge le
+      // tabelle dell'app con i diritti di chi l'ha creata.
+      await client.query(`CREATE SCHEMA IF NOT EXISTS sillabo_private`);
+      await client.query(`
+        CREATE OR REPLACE FUNCTION sillabo_private.can_read_upload(object_name text, object_owner text, uid text)
+        RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
+          SELECT object_name LIKE 'uploads/' || uid || '/%'
+            OR object_owner = uid
+            OR EXISTS (
+              SELECT 1
+              FROM (
+                SELECT p.class_id, p.auth_user_id FROM public.photo_corrections p
+                WHERE p.image_object_path = '/objects/' || object_name
+                UNION ALL
+                SELECT w.class_id, w.auth_user_id FROM public.written_exam_submissions w
+                WHERE w.audio_object_path = '/objects/' || object_name
+              ) work
+              JOIN public.class_teachers ct
+                ON ct.class_id = COALESCE(
+                  work.class_id,
+                  (SELECT s.class_id FROM public.students s WHERE s.auth_user_id = work.auth_user_id LIMIT 1)
+                )
+              JOIN public.teachers t ON t.id = ct.teacher_id
+              WHERE t.auth_user_id = uid
+            )
+        $fn$`);
+      await client.query(`REVOKE ALL ON FUNCTION sillabo_private.can_read_upload(text, text, text) FROM PUBLIC`);
+      await client.query(`GRANT USAGE ON SCHEMA sillabo_private TO authenticated`);
+      await client.query(`GRANT EXECUTE ON FUNCTION sillabo_private.can_read_upload(text, text, text) TO authenticated`);
       await client.query(`DROP POLICY IF EXISTS "sillabo authenticated upload" ON storage.objects`);
       await client.query(
         `CREATE POLICY "sillabo authenticated upload" ON storage.objects
-         FOR INSERT TO authenticated WITH CHECK (bucket_id = 'materials')`,
+         FOR INSERT TO authenticated
+         WITH CHECK (bucket_id = 'materials' AND name LIKE 'uploads/' || auth.uid()::text || '/%')`,
       );
       await client.query(`DROP POLICY IF EXISTS "sillabo authenticated read" ON storage.objects`);
       await client.query(
         `CREATE POLICY "sillabo authenticated read" ON storage.objects
-         FOR SELECT TO authenticated USING (bucket_id = 'materials')`,
+         FOR SELECT TO authenticated
+         USING (bucket_id = 'materials' AND sillabo_private.can_read_upload(name, owner_id, auth.uid()::text))`,
       );
       console.log(`✓ Bucket "materials" e policy storage configurati`);
     } else {

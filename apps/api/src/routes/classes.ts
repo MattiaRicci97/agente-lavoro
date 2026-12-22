@@ -20,6 +20,7 @@ import {
   CreateStudentResponse,
 } from "@sillabo/api-zod";
 import { requireAuth, requireTeacher } from "../middlewares/auth";
+import { teacherCanAccessInstitution } from "../lib/objectives";
 import {
   teacherClassIds,
   isClassTeacher,
@@ -358,6 +359,11 @@ router.post("/classes", requireTeacher, async (req, res): Promise<void> => {
     return;
   }
 
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, parsed.data.institutionId))) {
+    res.status(403).json({ error: "Puoi creare classi solo nel tuo istituto" });
+    return;
+  }
+
   let joinCode = generateJoinCode();
   for (let attempts = 0; attempts < 5; attempts++) {
     const [existing] = await db.select().from(classesTable).where(eq(classesTable.joinCode, joinCode));
@@ -406,7 +412,8 @@ router.get("/classes/:id/students", requireAuth, async (req, res): Promise<void>
     .where(eq(studentsTable.classId, params.data.id))
     .orderBy(studentsTable.name);
 
-  res.json(ListStudentsResponse.parse(rows));
+  // La segnalazione BES/DSA e' un dato sulla salute: la vedono i docenti, non i compagni.
+  res.json(ListStudentsResponse.parse(teacher ? rows : rows.map((r) => ({ ...r, besDsa: false }))));
 });
 
 router.post("/classes/:id/students", requireTeacher, async (req, res): Promise<void> => {

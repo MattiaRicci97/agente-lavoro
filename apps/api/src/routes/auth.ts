@@ -254,6 +254,14 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     .where(and(eq(studentsTable.classId, cls.id), eq(studentsTable.authUserId, joinRequest.authUserId)));
 
   if (!student) {
+    const [elsewhere] = await db
+      .select({ id: studentsTable.id })
+      .from(studentsTable)
+      .where(eq(studentsTable.authUserId, joinRequest.authUserId));
+    if (elsewhere) {
+      res.status(409).json({ error: "Questo studente è già iscritto a un'altra classe: per ora un account può stare in una classe sola." });
+      return;
+    }
     // Se la classe e' stata precaricata (import CSV), c'e' gia' un'anagrafica
     // con questo nome ma senza account: la si aggancia invece di duplicarla.
     const [preloaded] = await db

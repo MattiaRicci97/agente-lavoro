@@ -18,12 +18,14 @@ import {
 import { ClipboardList, Download, ArrowRight, GraduationCap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { gradeTone } from "@/lib/grades";
+import { asScale, averageOf } from "@/lib/gradeScale";
 
 interface Row {
   studentId: number;
   name: string;
   besDsa: boolean;
   average: number | null;
+  gradeScale: string;
   gradesCount: number;
   lastDate: string | null;
 }
@@ -85,8 +87,10 @@ export default function CattedraRegistro() {
 
   const students = data?.students ?? [];
   const conVoti = students.filter((s) => s.average !== null);
-  const mediaClasse = conVoti.length
-    ? Math.round((conVoti.reduce((s, r) => s + (r.average ?? 0), 0) / conVoti.length) * 10) / 10
+  // Se nella classe convivono due scale, una media unica non vorrebbe dire nulla.
+  const scale = asScale(conVoti[0]?.gradeScale);
+  const mediaClasse = conVoti.every((s) => asScale(s.gradeScale) === scale)
+    ? averageOf(conVoti.map((s) => s.average!), scale)
     : null;
 
   return (
@@ -169,7 +173,7 @@ export default function CattedraRegistro() {
                     </div>
 
                     {s.average !== null ? (
-                      <span className={`text-lg font-semibold ${gradeTone(s.average)}`}>{s.average}</span>
+                      <span className={`text-lg font-semibold ${gradeTone(s.average, asScale(s.gradeScale))}`}>{s.average}</span>
                     ) : (
                       <span className="text-sm text-muted-foreground">—</span>
                     )}

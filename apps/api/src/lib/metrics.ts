@@ -1,3 +1,4 @@
+import { todayInItaly } from "./today";
 import { eq, and, inArray } from "drizzle-orm";
 import {
   db,
@@ -46,7 +47,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const pct = (num: number, den: number) => (den ? Math.round((num / den) * 100) : null);
 
-export async function metricsForSet(set: RecoverySet, today = new Date().toISOString().slice(0, 10)): Promise<SetMetrics> {
+export async function metricsForSet(set: RecoverySet, today = todayInItaly()): Promise<SetMetrics> {
   const items = await db.select().from(recoveryItemsTable).where(eq(recoveryItemsTable.recoverySetId, set.id));
   const pairs = new Set(items.map((i) => `${i.studentId}|${i.objectiveId}`));
   const studentIds = Array.from(new Set(items.map((i) => i.studentId)));

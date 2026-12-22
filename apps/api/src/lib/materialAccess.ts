@@ -9,7 +9,7 @@ import {
   teachersTable,
 } from "@sillabo/db";
 import type { Request } from "express";
-import { teacherClassIds } from "./classAccess";
+import { teacherClassIds, TUTOR_ROLE } from "./classAccess";
 
 /**
  * Chi vede quali materiali.
@@ -90,6 +90,21 @@ export async function teacherCanManageMaterial(teacherId: number, materialId: nu
     .where(and(eq(materialClassesTable.materialId, materialId), eq(classTeachersTable.teacherId, teacherId)));
 
   return !!linked;
+}
+
+/** true se il docente arriva a questo materiale solo come tutor (non e' suo e non e' titolare). */
+export async function isOnlyTutorOf(teacherId: number, materialId: number): Promise<boolean> {
+  const [material] = await db
+    .select({ teacherId: materialsTable.teacherId })
+    .from(materialsTable)
+    .where(eq(materialsTable.id, materialId));
+  if (!material || material.teacherId === teacherId) return false;
+  const roles = await db
+    .select({ role: classTeachersTable.role })
+    .from(materialClassesTable)
+    .innerJoin(classTeachersTable, eq(classTeachersTable.classId, materialClassesTable.classId))
+    .where(and(eq(materialClassesTable.materialId, materialId), eq(classTeachersTable.teacherId, teacherId)));
+  return roles.length > 0 && roles.every((r) => r.role === TUTOR_ROLE);
 }
 
 /** Materiali visibili al docente, per le viste aggregate (statistiche). */

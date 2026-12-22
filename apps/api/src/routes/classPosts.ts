@@ -491,7 +491,7 @@ router.post("/class-posts/draft", requireTeacher, async (req, res): Promise<void
   }
 
   try {
-    const draft = await draftClassNotice(parsed.data.hint, cls.name, req.teacher!.name);
+    const draft = await draftClassNotice(parsed.data.hint, cls.name);
     res.json({ ...draft, aiAssisted: true });
   } catch (err) {
     req.log.error({ err }, "Draft avviso fallito");

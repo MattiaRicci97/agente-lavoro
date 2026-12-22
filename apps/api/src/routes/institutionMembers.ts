@@ -3,6 +3,7 @@ import { eq, and, count } from "drizzle-orm";
 import { z } from "zod/v4";
 import { db, institutionsTable, institutionMembersTable, teachersTable } from "@sillabo/db";
 import { requireTeacher } from "../middlewares/auth";
+import { teacherCanAccessInstitution } from "../lib/objectives";
 
 const router: IRouter = Router();
 
@@ -60,6 +61,11 @@ router.get("/institutions/:id/license", requireTeacher, async (req, res): Promis
     return;
   }
 
+  // Nomi ed email dei colleghi: solo per chi lavora nell'istituto.
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, institutionId))) {
+    res.status(404).json({ error: "Istituto non trovato" });
+    return;
+  }
   const mine = await membership(institutionId, req.teacher!.id);
 
   const members = await db

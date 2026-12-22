@@ -1,3 +1,5 @@
+import { isOwnUpload } from "../lib/storage";
+import { isUniqueViolation } from "../lib/dbErrors";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, desc, and, inArray, count } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -46,10 +48,7 @@ const AssignSchema = z.object({
 const SubmitSchema = z.object({
   studentAnswer: z.string().trim().max(20000).default(""),
   /** Solo per le esposizioni a voce: il file caricato dallo studente. */
-  audioObjectPath: z
-    .string()
-    .regex(/^\/objects\/uploads\/[0-9a-f-]{36}\/[\w.\-]{1,120}$/)
-    .optional(),
+  audioObjectPath: z.string().max(400).optional(),
   audioSeconds: z.number().int().min(1).max(MAX_AUDIO_SECONDS + 5).optional(),
 });
 
@@ -430,6 +429,12 @@ router.delete("/written-exams/:id", requireTeacher, async (req, res): Promise<vo
   res.status(204).end();
 });
 
+/** Due consegne nello stesso istante (doppio clic): la seconda non e' un guasto. */
+function alreadySubmitted(err: unknown): [] {
+  if (isUniqueViolation(err)) return [];
+  throw err;
+}
+
 /**
  * Lo studente consegna il compito. L'assistente prepara una proposta di
  * valutazione che resta al docente: allo studente non arriva nessun voto
@@ -492,6 +497,10 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
     res.status(400).json({ error: "Registra la tua esposizione prima di consegnare." });
     return;
   }
+  if (spoken && !isOwnUpload(req.authUserId!, parsed.data.audioObjectPath!)) {
+    res.status(400).json({ error: "La registrazione non è valida: caricala di nuovo." });
+    return;
+  }
   if (!spoken && (parsed.data.audioObjectPath || !parsed.data.studentAnswer)) {
     res.status(400).json({ error: "Scrivi il tuo elaborato prima di consegnare." });
     return;
@@ -513,7 +522,12 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
         aiGrade: null,
         aiFeedback: "",
       })
-      .returning();
+      .returning()
+      .catch(alreadySubmitted);
+    if (!created) {
+      res.status(409).json({ error: "Hai già consegnato questo compito." });
+      return;
+    }
     res.status(201).json({
       id: created.id,
       examId: created.examId,
@@ -537,15 +551,22 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
     priorityObjectiveIds: exam.recoverySetId !== null ? await recoveryObjectiveIds(exam.recoverySetId) : undefined,
   });
   const rubric = approvedRubric(exam);
-  const { grade, feedback, diagnosis, rubricScores } = await gradeWrittenExam(
-    exam.examType,
-    exam.prompt,
-    material.subject,
-    parsed.data.studentAnswer,
-    toCandidates(candidates),
-    rubric ?? [],
-  );
-  const aiRubricScores = rubric ? parseRubricScores(rubricScores, rubric) : null;
+  // La proposta dell'assistente e' un aiuto al docente: se manca, il lavoro
+  // dello studente si consegna lo stesso e il docente corregge da zero.
+  let proposal: Awaited<ReturnType<typeof gradeWrittenExam>> | null = null;
+  try {
+    proposal = await gradeWrittenExam(
+      exam.examType,
+      exam.prompt,
+      material.subject,
+      parsed.data.studentAnswer,
+      toCandidates(candidates),
+      rubric ?? [],
+    );
+  } catch (err) {
+    req.log.error({ err, examId }, "Correzione proposta non riuscita: la consegna si salva senza");
+  }
+  const aiRubricScores = rubric && proposal ? parseRubricScores(proposal.rubricScores, rubric) : null;
 
   const [created] = await db
     .insert(writtenExamSubmissionsTable)
@@ -556,11 +577,16 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
       classId: student.classId,
       gradeScale: await scaleForClass(student.classId),
       answer: parsed.data.studentAnswer,
-      aiGrade: typeof grade === "number" ? Math.round(grade) : null,
-      aiFeedback: feedback ?? "",
+      aiGrade: typeof proposal?.grade === "number" ? Math.round(proposal.grade) : null,
+      aiFeedback: proposal?.feedback ?? "",
       aiRubricScores,
     })
-    .returning();
+    .returning()
+    .catch(alreadySubmitted);
+  if (!created) {
+    res.status(409).json({ error: "Hai già consegnato questo compito." });
+    return;
+  }
 
   // La diagnosi e' un di piu' rispetto al voto: se manca, la consegna vale lo stesso.
   try {
@@ -569,7 +595,7 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
       sourceId: created.id,
       authUserId: req.authUserId!,
       classId: student.classId,
-      items: diagnosis,
+      items: proposal?.diagnosis ?? [],
       candidates,
     });
     if (!stored) req.log.warn({ submissionId: created.id }, "Nessuna diagnosi valida dal modello");

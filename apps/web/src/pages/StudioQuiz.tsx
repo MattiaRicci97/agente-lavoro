@@ -123,7 +123,7 @@ export default function StudioQuiz() {
               <p className="text-muted-foreground text-lg mb-6">
                 Punteggio ottenuto: {result.score} / {result.total}
               </p>
-              <div className="text-6xl font-bold text-secondary">{Math.round((result.score / result.total) * 100)}%</div>
+              <div className="text-6xl font-bold text-secondary">{result.total ? Math.round((result.score / result.total) * 100) : 0}%</div>
             </CardContent>
           </Card>
 

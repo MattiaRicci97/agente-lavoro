@@ -1,3 +1,4 @@
+import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
 import { eq, and, inArray, gte, lte, sql } from "drizzle-orm";
 import {
@@ -34,7 +35,7 @@ router.get("/me/agenda", requireAuth, async (req, res): Promise<void> => {
   }
   const classIds = Array.from(new Set(students.map((s) => s.classId)));
   const studentIds = students.map((s) => s.id);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInItaly();
   const items: AgendaItem[] = [];
 
   // Compiti scritti assegnati e non ancora consegnati.

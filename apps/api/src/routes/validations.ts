@@ -1,6 +1,6 @@
 import { pushToUsers } from "../lib/push";
 import { Router, type IRouter, type Response } from "express";
-import { eq, and, inArray, desc } from "drizzle-orm";
+import { eq, and, or, isNull, inArray, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -261,6 +261,7 @@ router.get("/validations/pending", requireTeacher, async (req, res): Promise<voi
           .where(
             and(
               inArray(oralSessionsTable.materialId, materialIds),
+              or(isNull(oralSessionsTable.classId), inArray(oralSessionsTable.classId, classIds)),
               eq(oralSessionsTable.status, "completata"),
               inArray(oralSessionsTable.validationStatus, PENDING),
             ),
@@ -269,7 +270,7 @@ router.get("/validations/pending", requireTeacher, async (req, res): Promise<voi
           .limit(50)
       : []
   )
-    .map((o) => ({ ...o, classId: o.classId !== null && roles.has(o.classId) ? o.classId : (fallbackClass.get(o.materialId) ?? null) }))
+    .map((o) => ({ ...o, classId: o.classId ?? fallbackClass.get(o.materialId) ?? null }))
     .filter((o) => visible(o.classId, o.validationStatus));
 
   // Compiti scritti consegnati dagli studenti delle classi del docente.
@@ -308,6 +309,7 @@ router.get("/validations/pending", requireTeacher, async (req, res): Promise<voi
           .where(
             and(
               inArray(writtenExamsTable.materialId, materialIds),
+              or(isNull(writtenExamSubmissionsTable.classId), inArray(writtenExamSubmissionsTable.classId, classIds)),
               inArray(writtenExamSubmissionsTable.validationStatus, PENDING),
             ),
           )
@@ -315,7 +317,7 @@ router.get("/validations/pending", requireTeacher, async (req, res): Promise<voi
           .limit(50)
       : []
   )
-    .map((w) => ({ ...w, classId: w.classId !== null && roles.has(w.classId) ? w.classId : (fallbackClass.get(w.materialId) ?? null) }))
+    .map((w) => ({ ...w, classId: w.classId ?? fallbackClass.get(w.materialId) ?? null }))
     .filter((w) => visible(w.classId, w.validationStatus));
 
   const names = await tutorNames([...photos, ...orals, ...writtenSubmissions].map((x) => x.preparedByTeacherId));
@@ -428,7 +430,8 @@ router.post("/written-submissions/:id/validate", requireTeacher, async (req, res
     res.status(404).json({ error: "Consegna non trovata" });
     return;
   }
-  const classId = row.classId !== null && roles.has(row.classId) ? row.classId : link.classId;
+  // Se la consegna e' di un'altra classe, qui non si trova: planSignature risponde 404.
+  const classId = row.classId ?? link.classId;
 
   const plan = planSignature({
     role: roles.get(classId),
@@ -593,7 +596,7 @@ router.post("/oral-sessions/:id/validate", requireTeacher, async (req, res): Pro
     res.status(404).json({ error: "Interrogazione non trovata" });
     return;
   }
-  const classId = session.classId !== null && roles.has(session.classId) ? session.classId : link.classId;
+  const classId = session.classId ?? link.classId;
 
   const plan = planSignature({
     role: roles.get(classId),

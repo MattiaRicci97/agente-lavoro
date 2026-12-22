@@ -29,7 +29,7 @@ export default function Onboarding() {
           setSelected(null);
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Impossibile impostare il ruolo.",
+            description: err?.data?.error ?? "Impossibile impostare il ruolo.",
             variant: "destructive",
           });
         },

@@ -261,7 +261,7 @@ function SignBox({
           {signer === "tutor" ? (
             <>Prepari la correzione: la conferma un docente del corso, poi arriva a chi l'ha consegnata.</>
           ) : requireGrade ? (
-            <>Ascolta la registrazione, poi scrivi voto e commento: allo studente arrivano i tuoi.</>
+            <>Qui non c'è una proposta: scrivi voto e commento, allo studente arrivano i tuoi.</>
           ) : (
             <>
               Puoi confermare così com'è o correggere: allo studente arriva la <strong>tua</strong> versione.
@@ -481,7 +481,11 @@ export default function CattedraValidazioni() {
                           Proposta dell'assistente
                           {w.grade !== null && <Badge variant="outline" className="ml-auto">{formatGrade(fromTenths(w.grade, asScale(w.gradeScale)), asScale(w.gradeScale))}</Badge>}
                         </div>
-                        <p className="text-sm leading-relaxed whitespace-pre-wrap">{w.feedback}</p>
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                          {w.grade === null && !w.feedback
+                            ? "L'assistente non è riuscito a preparare una proposta: la valutazione è tutta tua."
+                            : w.feedback}
+                        </p>
                       </div>
                     </>
                   )}
@@ -498,7 +502,7 @@ export default function CattedraValidazioni() {
                     rubric={w.rubric}
                     rubricScores={w.rubricScores}
                     twentieths={isMaturitaSimulation(w.examType)}
-                    requireGrade={!!w.audioObjectPath}
+                    requireGrade={w.grade === null}
                     onSign={(grade, feedback, diagnosis, rubricScores) =>
                       sign.mutate({ signer: w.signer, kind: "written", id: w.id, grade, feedback, diagnosis, rubricScores })
                     }

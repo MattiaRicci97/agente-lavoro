@@ -1,3 +1,4 @@
+import { todayInItaly, addDaysTo } from "../../src/lib/today";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { startHarness, type Harness } from "../helpers/harness";
 
@@ -13,7 +14,7 @@ describe.skipIf(!DB_URL)("Agenda dello studente", () => {
   const ids = { institution: 0, teacher: 0, cls: 0, otherCls: 0, material: 0, otherMaterial: 0, exam: 0, doneExam: 0, activity: 0 };
   const tokens = { anna: "", nobody: "" };
   const one = async <T,>(q: ReturnType<typeof sql>): Promise<T> => (await db.execute(q)).rows[0] as T;
-  const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const day = (n: number) => addDaysTo(todayInItaly(), n);
   type Entry = { kind: string; title: string; when: string; link: string | null };
   const agenda = async (token: string) => {
     const res = await h.api(`/me/agenda`, { token });

@@ -47,6 +47,15 @@ export function useInstitutionProfile() {
   };
 }
 
+/** Gli anni fra cui scegliere quando si crea una classe o un materiale. */
+export function gradeLevelsFor(kind: InstitutionKind): string[] {
+  if (kind === "universita") {
+    return ["1° anno Triennale", "2° anno Triennale", "3° anno Triennale", "1° anno Magistrale", "2° anno Magistrale", "Ciclo unico", "Post laurea"];
+  }
+  if (kind === "business_school") return ["Master", "MBA", "Executive", "Corso breve"];
+  return ["1ª Media", "2ª Media", "3ª Media", "1ª Superiore", "2ª Superiore", "3ª Superiore", "4ª Superiore", "5ª Superiore"];
+}
+
 /** "classe" -> "Classe" */
 export function capitalize(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);

@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "../lib/dbErrors";
 import { Router, type IRouter } from "express";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -180,7 +181,7 @@ router.post("/institutions/:id/objectives", requireTeacher, async (req, res): Pr
         .returning();
     } catch (err) {
       // Codice gia' usato (cancellazioni precedenti): prova il successivo.
-      if (!(err instanceof Error && /unique/i.test(err.message))) throw err;
+      if (!isUniqueViolation(err)) throw err;
     }
   }
   if (!created) {

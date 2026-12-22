@@ -1,3 +1,4 @@
+import { todayInItaly } from "../lib/today";
 import { pushToStudents } from "../lib/push";
 import { Router, type IRouter } from "express";
 import { eq, and, inArray, lte, gt, desc, asc, isNull, sql } from "drizzle-orm";
@@ -405,7 +406,7 @@ router.get("/me/recovery", requireAuth, async (req, res): Promise<void> => {
     return;
   }
   const studentIds = students.map((s) => s.id);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInItaly();
   const due = await db
     .select({
       id: recoveryItemsTable.id,
@@ -456,7 +457,7 @@ router.post("/recovery-items/:id/complete", requireAuth, async (req, res): Promi
     return;
   }
   const studentIds = (await studentRowsFor(req.authUserId!)).map((s) => s.id);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInItaly();
   const [item] = studentIds.length
     ? await db
         .select()

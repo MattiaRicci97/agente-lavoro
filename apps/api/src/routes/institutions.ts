@@ -27,11 +27,17 @@ import {
   ToggleInstitutionModuleResponse,
 } from "@sillabo/api-zod";
 import { requireTeacher } from "../middlewares/auth";
+import { teacherInstitutionIds, teacherCanAccessInstitution } from "../lib/objectives";
+import { scaleFor, averageGrade } from "../lib/gradeScale";
 
 const router: IRouter = Router();
 
-router.get("/institutions", requireTeacher, async (_req, res): Promise<void> => {
-  const rows = await db.select().from(institutionsTable).orderBy(institutionsTable.id);
+/** Solo gli istituti in cui il docente lavora: gli altri per lui non esistono. */
+router.get("/institutions", requireTeacher, async (req, res): Promise<void> => {
+  const ids = await teacherInstitutionIds(req.teacher!.id);
+  const rows = ids.length
+    ? await db.select().from(institutionsTable).where(inArray(institutionsTable.id, ids)).orderBy(institutionsTable.id)
+    : [];
   res.json(ListInstitutionsResponse.parse(rows));
 });
 
@@ -57,6 +63,11 @@ router.get("/institutions/:id/dashboard", requireTeacher, async (req, res): Prom
   const params = GetInstitutionDashboardParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, params.data.id))) {
+    res.status(404).json({ error: "Istituto non trovato" });
     return;
   }
 
@@ -87,22 +98,29 @@ router.get("/institutions/:id/dashboard", requireTeacher, async (req, res): Prom
         .where(inArray(materialClassesTable.classId, classIds))
     : [];
   const materialIds = Array.from(new Set(materialClassLinks.map((l) => l.materialId)));
-  const classIdsByMaterialId = new Map<number, number[]>();
-  for (const link of materialClassLinks) {
-    const list = classIdsByMaterialId.get(link.materialId) ?? [];
-    list.push(link.classId);
-    classIdsByMaterialId.set(link.materialId, list);
-  }
 
   const materials = materialIds.length
     ? await db.select().from(materialsTable).where(inArray(materialsTable.id, materialIds))
     : [];
 
-  const quizAttempts = materialIds.length
-    ? await db.select().from(quizAttemptsTable).where(inArray(quizAttemptsTable.materialId, materialIds))
+  // Lo stesso materiale puo' essere usato anche altrove: contano solo le prove
+  // delle classi di questo istituto.
+  const quizAttempts = classIds.length
+    ? await db.select().from(quizAttemptsTable).where(inArray(quizAttemptsTable.classId, classIds))
     : [];
-  const oralSessions = materialIds.length
-    ? await db.select().from(oralSessionsTable).where(inArray(oralSessionsTable.materialId, materialIds))
+  const scale = scaleFor(institution.kind, institution.gradeScale);
+  // La media delle interrogazioni si fa sui voti firmati, nella scala dell'istituto.
+  const signedOrals = classIds.length
+    ? await db
+        .select({ grade: oralSessionsTable.teacherGrade })
+        .from(oralSessionsTable)
+        .where(
+          and(
+            inArray(oralSessionsTable.classId, classIds),
+            eq(oralSessionsTable.validationStatus, "validata"),
+            eq(oralSessionsTable.gradeScale, scale),
+          ),
+        )
     : [];
 
   const averageQuizScorePercent = quizAttempts.length
@@ -113,12 +131,7 @@ router.get("/institutions/:id/dashboard", requireTeacher, async (req, res): Prom
       ) / 10
     : 0;
 
-  const completedOralSessions = oralSessions.filter((s) => s.status === "completata" && s.grade != null);
-  const averageOralGrade = completedOralSessions.length
-    ? Math.round(
-        (completedOralSessions.reduce((sum, s) => sum + (s.grade ?? 0), 0) / completedOralSessions.length) * 10,
-      ) / 10
-    : null;
+  const averageOralGrade = averageGrade(signedOrals.map((o) => o.grade), scale);
 
   const topicStats = new Map<string, { correct: number; total: number }>();
   for (const attempt of quizAttempts) {
@@ -140,10 +153,7 @@ router.get("/institutions/:id/dashboard", requireTeacher, async (req, res): Prom
     .sort((a, b) => a.accuracyRate - b.accuracyRate);
 
   const classBreakdown = classes.map((cls) => {
-    const classMaterialIds = new Set(
-      materials.filter((m) => (classIdsByMaterialId.get(m.id) ?? []).includes(cls.id)).map((m) => m.id),
-    );
-    const classAttempts = quizAttempts.filter((a) => classMaterialIds.has(a.materialId));
+    const classAttempts = quizAttempts.filter((a) => a.classId === cls.id);
     const classAvg = classAttempts.length
       ? Math.round(
           (classAttempts.reduce((sum, a) => sum + (a.total > 0 ? a.score / a.total : 0), 0) /
@@ -184,6 +194,11 @@ router.get("/institutions/:id/modules", requireTeacher, async (req, res): Promis
     return;
   }
 
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, params.data.id))) {
+    res.status(404).json({ error: "Istituto non trovato" });
+    return;
+  }
+
   const modules = await db.select().from(modulesTable).orderBy(modulesTable.id);
   const activations = await db
     .select()
@@ -203,6 +218,27 @@ router.patch("/institutions/:id/modules/:moduleId", requireTeacher, async (req, 
   const params = ToggleInstitutionModuleParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
+    return;
+  }
+
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, params.data.id))) {
+    res.status(404).json({ error: "Istituto non trovato" });
+    return;
+  }
+
+  // I moduli fanno parte della licenza: li accende e spegne chi amministra.
+  const [admin] = await db
+    .select({ id: institutionMembersTable.id })
+    .from(institutionMembersTable)
+    .where(
+      and(
+        eq(institutionMembersTable.institutionId, params.data.id),
+        eq(institutionMembersTable.teacherId, req.teacher!.id),
+        eq(institutionMembersTable.role, "amministratore"),
+      ),
+    );
+  if (!admin) {
+    res.status(403).json({ error: "Solo un amministratore dell'istituto può attivare i moduli" });
     return;
   }
 

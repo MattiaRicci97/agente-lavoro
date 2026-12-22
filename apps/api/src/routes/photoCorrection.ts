@@ -2,8 +2,8 @@ import { Router, type IRouter } from "express";
 import { eq, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import { db, studentsTable, photoCorrectionsTable } from "@sillabo/db";
-import { requireAuth } from "../middlewares/auth";
-import { downloadObject } from "../lib/storage";
+import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { downloadObject, isOwnUpload } from "../lib/storage";
 import { correctPhotoHomework, type ImageMediaType } from "../lib/ai";
 import {
   candidateObjectivesForStudentWork,
@@ -47,6 +47,15 @@ router.post("/photo-corrections", requireAuth, async (req, res): Promise<void> =
   const mediaType = mediaTypeFromName(fileName);
   if (!mediaType) {
     res.status(400).json({ error: "Formato immagine non supportato. Usa una foto JPG o PNG." });
+    return;
+  }
+
+  if (!isOwnUpload(req.authUserId!, imageObjectPath)) {
+    res.status(400).json({ error: "La foto non è valida: caricala di nuovo." });
+    return;
+  }
+  if (materialId && !(await findApprovedStudentForMaterial(req.authUserId!, materialId))) {
+    res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
 

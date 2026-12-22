@@ -46,6 +46,7 @@ interface Note {
 interface Detail {
   student: { id: number; name: string; besDsa: boolean; className: string; gradeLevel: string };
   average: number | null;
+  gradeScale: string;
   entries: Entry[];
   practice: { attempts: number; accuracyPercent: number | null; lastAt: string | null };
   notes: Note[];
@@ -59,9 +60,10 @@ const KIND: Record<Entry["kind"], { label: string; icon: LucideIcon }> = {
 
 /** Andamento dei voti nel tempo, dal più vecchio al più recente. */
 function Andamento({ entries }: { entries: Entry[] }) {
-  const graded = entries.filter((e) => e.grade !== null).slice().reverse();
+  // Solo i voti nella scala piu' recente: un 7 e un 27 non stanno sullo stesso grafico.
+  const scale = asScale(entries.find((e) => e.grade !== null)?.gradeScale);
+  const graded = entries.filter((e) => e.grade !== null && asScale(e.gradeScale) === scale).slice().reverse();
   if (graded.length < 2) return null;
-  const scale = asScale(graded[0].gradeScale);
   const top = SCALE_RANGE[scale].max;
 
   const first = graded[0].grade!;
@@ -193,7 +195,7 @@ export default function CattedraStudente() {
           {data.average !== null && (
             <div className="text-right">
               <div className="text-xs uppercase tracking-wider text-muted-foreground">Media</div>
-              <div className={`font-display text-4xl font-semibold ${gradeTone(data.average)}`}>
+              <div className={`font-display text-4xl font-semibold ${gradeTone(data.average, asScale(data.gradeScale))}`}>
                 {data.average}
               </div>
             </div>

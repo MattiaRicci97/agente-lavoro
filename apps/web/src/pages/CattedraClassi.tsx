@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useInstitutionProfile } from "@/lib/institutionProfile";
+import { gradeLevelsFor, useInstitutionProfile } from "@/lib/institutionProfile";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -83,7 +83,7 @@ function ExamCalendarSection() {
   });
 
   const canSubmit = classId && title.trim() && subject.trim() && examDate;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD, ora locale
   const upcoming = (exams ?? []).filter((e) => e.examDate >= today);
 
   return (
@@ -185,17 +185,6 @@ function ExamCalendarSection() {
 function FormLabelPlain({ children }: { children: React.ReactNode }) {
   return <div className="text-sm font-medium leading-none">{children}</div>;
 }
-
-const GRADE_LEVELS = [
-  "1ª Media",
-  "2ª Media",
-  "3ª Media",
-  "1ª Superiore",
-  "2ª Superiore",
-  "3ª Superiore",
-  "4ª Superiore",
-  "5ª Superiore",
-];
 
 const institutionSchema = z.object({
   name: z.string().min(1, "Il nome dell'istituto è obbligatorio"),
@@ -320,6 +309,7 @@ function JoinCode({ code }: { code: string }) {
 }
 
 function ClassesSection({ institutionId }: { institutionId: number }) {
+  const { profile } = useInstitutionProfile();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: classes, isLoading } = useListClasses();
@@ -389,7 +379,7 @@ function ClassesSection({ institutionId }: { institutionId: number }) {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {GRADE_LEVELS.map((lvl) => (
+                        {gradeLevelsFor(profile.kind).map((lvl) => (
                           <SelectItem key={lvl} value={lvl}>
                             {lvl}
                           </SelectItem>

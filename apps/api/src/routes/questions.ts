@@ -10,7 +10,7 @@ import {
 } from "@sillabo/api-zod";
 import { generateActiveRecallQuestions, generateHints, normalizeHints, MAX_HINTS } from "../lib/ai";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
-import { requireAuth, requireTeacher } from "../middlewares/auth";
+import { requireAuth, requireTeacher, findApprovedStudentForMaterial } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
@@ -34,13 +34,10 @@ const CreateQuestionSchema = z.object({
   hints: HintsField.default([]),
 });
 
-/** true se l'utente autenticato è un docente (vede anche le bozze). */
-async function isTeacher(authUserId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: teachersTable.id })
-    .from(teachersTable)
-    .where(eq(teachersTable.authUserId, authUserId));
-  return !!row;
+/** La domanda, solo se il docente gestisce il suo materiale. */
+async function questionForTeacher(teacherId: number, questionId: number) {
+  const [row] = await db.select().from(questionsTable).where(eq(questionsTable.id, questionId));
+  return row && (await teacherCanManageMaterial(teacherId, row.materialId)) ? row : null;
 }
 
 /**
@@ -73,7 +70,7 @@ router.post("/materials/:id/generate-questions", requireTeacher, async (req, res
     .from(materialsTable)
     .where(eq(materialsTable.id, params.data.id));
 
-  if (!material) {
+  if (!material || !(await teacherCanManageMaterial(req.teacher!.id, material.id))) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
@@ -116,14 +113,27 @@ router.get("/materials/:id/questions", requireAuth, async (req, res): Promise<vo
   }
 
   // Il docente vede anche le bozze; lo studente solo le domande approvate.
-  const teacher = await isTeacher(req.authUserId!);
+  const [account] = await db
+    .select({ id: teachersTable.id })
+    .from(teachersTable)
+    .where(eq(teachersTable.authUserId, req.authUserId!));
+  const teacher = !!account;
+  const allowed = account
+    ? await teacherCanManageMaterial(account.id, params.data.id)
+    : !!(await findApprovedStudentForMaterial(req.authUserId!, params.data.id));
+  if (!allowed) {
+    res.status(404).json({ error: "Materiale non trovato" });
+    return;
+  }
   const where = teacher
     ? eq(questionsTable.materialId, params.data.id)
     : and(eq(questionsTable.materialId, params.data.id), eq(questionsTable.status, "approvata"));
 
   const rows = await db.select().from(questionsTable).where(where).orderBy(asc(questionsTable.id));
 
-  res.json(withHints(ListQuestionsResponse.parse(rows), rows, teacher));
+  // La risposta di riferimento serve al docente: allo studente non si manda.
+  const visible = teacher ? rows : rows.map((r) => ({ ...r, answer: "" }));
+  res.json(withHints(ListQuestionsResponse.parse(visible), rows, teacher));
 });
 
 /** Il docente riscrive una domanda: resta sua, non dell'AI. */
@@ -139,7 +149,7 @@ router.patch("/questions/:id", requireTeacher, async (req, res): Promise<void> =
     return;
   }
 
-  const [existing] = await db.select().from(questionsTable).where(eq(questionsTable.id, id));
+  const existing = await questionForTeacher(req.teacher!.id, id);
   if (!existing) {
     res.status(404).json({ error: "Domanda non trovata" });
     return;
@@ -174,6 +184,10 @@ router.post("/questions/:id/approve", requireTeacher, async (req, res): Promise<
     return;
   }
 
+  if (!(await questionForTeacher(req.teacher!.id, id))) {
+    res.status(404).json({ error: "Domanda non trovata" });
+    return;
+  }
   const [updated] = await db
     .update(questionsTable)
     .set({ status: "approvata", hintsStatus: "approvati" })
@@ -192,6 +206,10 @@ router.post("/materials/:id/questions/approve-all", requireTeacher, async (req, 
   const materialId = Number(req.params.id);
   if (!Number.isInteger(materialId)) {
     res.status(400).json({ error: "id non valido" });
+    return;
+  }
+  if (!(await teacherCanManageMaterial(req.teacher!.id, materialId))) {
+    res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
 
@@ -217,8 +235,7 @@ router.post("/materials/:id/questions", requireTeacher, async (req, res): Promis
     return;
   }
 
-  const [material] = await db.select().from(materialsTable).where(eq(materialsTable.id, materialId));
-  if (!material) {
+  if (!(await teacherCanManageMaterial(req.teacher!.id, materialId))) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
@@ -298,6 +315,10 @@ router.delete("/questions/:id", requireTeacher, async (req, res): Promise<void> 
     return;
   }
 
+  if (!(await questionForTeacher(req.teacher!.id, id))) {
+    res.status(404).json({ error: "Domanda non trovata" });
+    return;
+  }
   const [deleted] = await db.delete(questionsTable).where(eq(questionsTable.id, id)).returning();
   if (!deleted) {
     res.status(404).json({ error: "Domanda non trovata" });

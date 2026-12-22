@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, sql, desc, inArray } from "drizzle-orm";
+import { eq, sql, desc, inArray, and, or, isNull, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   db,
   materialsTable,
@@ -16,9 +17,20 @@ import {
 } from "@sillabo/api-zod";
 import { attachClassIds } from "../lib/materialClasses";
 import { teacherCanManageMaterial, teacherMaterialIds } from "../lib/materialAccess";
+import { teacherClassIds } from "../lib/classAccess";
+import { averageGrade, isGradeScale } from "../lib/gradeScale";
 import { requireTeacher } from "../middlewares/auth";
 
 const router: IRouter = Router();
+
+/**
+ * Un materiale puo' essere condiviso con classi di altri: il docente vede le
+ * prove delle proprie (e quelle nate prima che si salvasse la classe).
+ */
+async function classScope(teacherId: number): Promise<(col: AnyPgColumn) => SQL> {
+  const ids = await teacherClassIds(teacherId);
+  return (col) => (ids.length ? or(isNull(col), inArray(col, ids))! : isNull(col));
+}
 
 router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise<void> => {
   const params = GetMaterialAnalyticsParams.safeParse(req.params);
@@ -44,15 +56,16 @@ router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise
     return;
   }
 
+  const ofMyClasses = await classScope(req.teacher!.id);
   const quizAttempts = await db
     .select()
     .from(quizAttemptsTable)
-    .where(eq(quizAttemptsTable.materialId, material.id));
+    .where(and(eq(quizAttemptsTable.materialId, material.id), ofMyClasses(quizAttemptsTable.classId)));
 
   const oralSessions = await db
     .select()
     .from(oralSessionsTable)
-    .where(eq(oralSessionsTable.materialId, material.id));
+    .where(and(eq(oralSessionsTable.materialId, material.id), ofMyClasses(oralSessionsTable.classId)));
 
   const studentNames = new Set<string>([
     ...quizAttempts.map((a) => a.studentName),
@@ -67,12 +80,12 @@ router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise
       ) / 10
     : 0;
 
-  const completedOralSessions = oralSessions.filter((s) => s.status === "completata" && s.grade != null);
-  const averageOralGrade = completedOralSessions.length
-    ? Math.round(
-        (completedOralSessions.reduce((sum, s) => sum + (s.grade ?? 0), 0) / completedOralSessions.length) * 10,
-      ) / 10
-    : null;
+  // Solo voti firmati, e solo quelli nella scala piu' recente (non si mescolano).
+  const signed = oralSessions
+    .filter((s) => s.validationStatus === "validata" && s.teacherGrade !== null)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const scale = isGradeScale(signed[0]?.gradeScale) ? signed[0].gradeScale : "decimi";
+  const averageOralGrade = averageGrade(signed.filter((s) => s.gradeScale === scale).map((s) => s.teacherGrade), scale);
 
   const topicStats = new Map<string, { correct: number; total: number }>();
   for (const attempt of quizAttempts) {
@@ -154,14 +167,15 @@ router.get("/dashboard-summary", requireTeacher, async (req, res): Promise<void>
     .from(questionsTable)
     .where(inArray(questionsTable.materialId, myMaterialIds));
 
+  const ofMyClasses = await classScope(req.teacher!.id);
   const quizAttempts = await db
     .select()
     .from(quizAttemptsTable)
-    .where(inArray(quizAttemptsTable.materialId, myMaterialIds));
+    .where(and(inArray(quizAttemptsTable.materialId, myMaterialIds), ofMyClasses(quizAttemptsTable.classId)));
   const [{ totalOralSessions } = { totalOralSessions: 0 }] = await db
     .select({ totalOralSessions: sql<number>`count(*)::int` })
     .from(oralSessionsTable)
-    .where(inArray(oralSessionsTable.materialId, myMaterialIds));
+    .where(and(inArray(oralSessionsTable.materialId, myMaterialIds), ofMyClasses(oralSessionsTable.classId)));
 
   const averageQuizScorePercent = quizAttempts.length
     ? Math.round(

@@ -1,3 +1,4 @@
+import { todayInItaly, addDaysTo } from "../../src/lib/today";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { startHarness, type Harness } from "../helpers/harness";
 
@@ -20,8 +21,8 @@ describe.skipIf(!DB_URL)("Padronanza e recupero", () => {
 
   const one = async <T,>(q: ReturnType<typeof sql>): Promise<T> => (await db.execute(q)).rows[0] as T;
   const all = async <T,>(q: ReturnType<typeof sql>): Promise<T[]> => (await db.execute(q)).rows as T[];
-  const today = () => new Date().toISOString().slice(0, 10);
-  const plusDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const today = () => todayInItaly();
+  const plusDays = (n: number) => addDaysTo(todayInItaly(), n);
 
   async function submitAndSign(who: "anna" | "bruno", diagnosis: unknown[], grade: number) {
     h.anthropicReplies(() => JSON.stringify({ grade, feedback: "ok", diagnosis }));

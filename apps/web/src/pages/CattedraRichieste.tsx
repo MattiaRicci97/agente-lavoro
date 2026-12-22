@@ -68,7 +68,7 @@ export default function CattedraRichieste() {
         onError: (err: any) => {
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Impossibile creare la classe.",
+            description: err?.data?.error ?? "Impossibile creare la classe.",
             variant: "destructive",
           });
         },
@@ -92,7 +92,7 @@ export default function CattedraRichieste() {
         onError: (err: any) => {
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Impossibile approvare la richiesta.",
+            description: err?.data?.error ?? "Impossibile approvare la richiesta.",
             variant: "destructive",
           });
         },
@@ -108,7 +108,7 @@ export default function CattedraRichieste() {
         onError: (err: any) => {
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Impossibile rifiutare la richiesta.",
+            description: err?.data?.error ?? "Impossibile rifiutare la richiesta.",
             variant: "destructive",
           });
         },

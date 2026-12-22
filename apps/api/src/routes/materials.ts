@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, sql, desc, and } from "drizzle-orm";
-import { db, materialsTable, materialClassesTable, questionsTable, materialObjectivesTable, materialViewsTable } from "@sillabo/db";
+import { db, materialsTable, materialClassesTable, questionsTable, materialObjectivesTable, materialViewsTable, writtenExamsTable, writtenExamSubmissionsTable } from "@sillabo/db";
 import {
   CreateMaterialBody,
   ListMaterialsResponse,
@@ -13,7 +13,11 @@ import {
 import { classifyCurriculumTopic, generateSimplifiedContent, generateWrittenExamPrompt } from "../lib/ai";
 import { z } from "zod/v4";
 import { attachClassIds } from "../lib/materialClasses";
-import { materialVisibilityFilter, teacherCanManageMaterial } from "../lib/materialAccess";
+import { teacherClassIds } from "../lib/classAccess";
+import { isOwnUpload } from "../lib/storage";
+import { deleteDiagnosisForSources } from "../lib/diagnosis";
+import { dropEvidenceForSources } from "../lib/mastery";
+import { materialVisibilityFilter, teacherCanManageMaterial, isOnlyTutorOf } from "../lib/materialAccess";
 import { announceToClasses } from "../lib/classFeed";
 import { candidateObjectivesForMaterial } from "../lib/objectives";
 import { indexMaterial } from "../lib/courseSearch";
@@ -57,7 +61,7 @@ router.post("/materials/:id/printable-exam", requireTeacher, async (req, res): P
   }
 
   const [material] = await db.select().from(materialsTable).where(eq(materialsTable.id, materialId));
-  if (!material) {
+  if (!material || !(await teacherCanManageMaterial(req.teacher!.id, material.id))) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
@@ -112,13 +116,25 @@ router.post("/materials", requireTeacher, async (req, res): Promise<void> => {
     return;
   }
 
-  const { classIds, fileUrl, fileName, content, ...rest } = parsed.data;
+  const { classIds: requestedClassIds, fileUrl, fileName, content, ...rest } = parsed.data;
+  const classIds = Array.from(new Set(requestedClassIds ?? []));
+
+  // Si condivide solo con le classi in cui si insegna.
+  const mine = new Set(await teacherClassIds(req.teacher!.id));
+  if (classIds.some((id) => !mine.has(id))) {
+    res.status(403).json({ error: "Puoi condividere il materiale solo con le tue classi" });
+    return;
+  }
 
   let finalContent = content?.trim() ?? "";
 
   if (fileUrl) {
     if (!fileName) {
       res.status(400).json({ error: "fileName e' richiesto quando si carica un file" });
+      return;
+    }
+    if (!isOwnUpload(req.authUserId!, fileUrl)) {
+      res.status(400).json({ error: "Il file non è valido: caricalo di nuovo." });
       return;
     }
     try {
@@ -169,7 +185,7 @@ router.post("/materials", requireTeacher, async (req, res): Promise<void> => {
     req.log.error({ err, materialId: material.id }, "Indicizzazione del materiale non riuscita (verra' ritentata alla prima ricerca)");
   }
 
-  if (classIds?.length) {
+  if (classIds.length) {
     await db
       .insert(materialClassesTable)
       .values(classIds.map((classId) => ({ materialId: material.id, classId })));
@@ -214,12 +230,12 @@ router.post("/materials", requireTeacher, async (req, res): Promise<void> => {
 
     res
       .status(201)
-      .json(GetMaterialResponse.parse({ ...updated, classIds: classIds ?? [], questionCount: 0 }));
+      .json(GetMaterialResponse.parse({ ...updated, classIds: classIds, questionCount: 0 }));
   } catch (err) {
     req.log.error({ err }, "Curriculum classification failed, saving material without tags");
     res
       .status(201)
-      .json(GetMaterialResponse.parse({ ...material, classIds: classIds ?? [], questionCount: 0 }));
+      .json(GetMaterialResponse.parse({ ...material, classIds: classIds, questionCount: 0 }));
   }
 });
 
@@ -277,7 +293,7 @@ router.post("/materials/:id/simplify", requireTeacher, async (req, res): Promise
   }
 
   const [material] = await db.select().from(materialsTable).where(eq(materialsTable.id, params.data.id));
-  if (!material) {
+  if (!material || !(await teacherCanManageMaterial(req.teacher!.id, material.id))) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
@@ -318,6 +334,23 @@ router.delete("/materials/:id", requireTeacher, async (req, res): Promise<void> 
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
+
+  // Chi e' solo tutor prepara, non toglie: con il materiale sparirebbero anche
+  // le prove e i voti firmati dal docente.
+  if (await isOnlyTutorOf(req.teacher!.id, params.data.id)) {
+    res.status(403).json({ error: "Un tutor non può eliminare i materiali del corso: chiedi al docente" });
+    return;
+  }
+
+  // La cancellazione porta via i compiti e le consegne: diagnosi ed evidenze,
+  // che non hanno una chiave esterna, vanno tolte prima.
+  const submissions = await db
+    .select({ id: writtenExamSubmissionsTable.id })
+    .from(writtenExamSubmissionsTable)
+    .innerJoin(writtenExamsTable, eq(writtenExamsTable.id, writtenExamSubmissionsTable.examId))
+    .where(eq(writtenExamsTable.materialId, params.data.id));
+  await deleteDiagnosisForSources("scritto", submissions.map((x) => x.id));
+  await dropEvidenceForSources("scritto", submissions.map((x) => x.id));
 
   const [deleted] = await db
     .delete(materialsTable)

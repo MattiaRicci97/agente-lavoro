@@ -32,10 +32,12 @@ import {
   Trash2,
 } from "lucide-react";
 import { gradeTone } from "@/lib/grades";
+import { asScale } from "@/lib/gradeScale";
 
 interface Summary {
   bySubject: Array<{ subject: string; average: number; count: number }>;
   overallAverage: number | null;
+  gradeScale?: string;
   gradesCount: number;
   trend: { first: number; last: number } | null;
   practice: { attempts: number; accuracyPercent: number | null };
@@ -121,7 +123,7 @@ function SchedaAlunno({
           {s.overallAverage !== null ? (
             <div>
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Media</div>
-              <div className={`text-2xl font-semibold ${gradeTone(s.overallAverage)}`}>
+              <div className={`text-2xl font-semibold ${gradeTone(s.overallAverage, asScale(s.gradeScale))}`}>
                 {s.overallAverage}
               </div>
             </div>
@@ -136,7 +138,7 @@ function SchedaAlunno({
                 className="rounded-md border bg-card px-2 py-1 text-xs"
                 title={`${m.count} prove`}
               >
-                {m.subject} <span className={`font-semibold ${gradeTone(m.average)}`}>{m.average}</span>
+                {m.subject} <span className={`font-semibold ${gradeTone(m.average, asScale(s.gradeScale))}`}>{m.average}</span>
               </span>
             ))}
           </div>

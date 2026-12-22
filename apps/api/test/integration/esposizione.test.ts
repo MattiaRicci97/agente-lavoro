@@ -13,7 +13,7 @@ describe.skipIf(!DB_URL)("Esposizione a voce", () => {
   const ids = { institution: 0, teacher: 0, cls: 0, material: 0, spoken: 0, written: 0, submission: 0 };
   const tokens = { teacher: "", student: "" };
   const one = async <T,>(q: ReturnType<typeof sql>): Promise<T> => (await db.execute(q)).rows[0] as T;
-  const audio = "/objects/uploads/3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b/esposizione.webm";
+  const audio = `/objects/uploads/es-${run}/3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b/esposizione.webm`;
 
   beforeAll(async () => {
     h = await startHarness();

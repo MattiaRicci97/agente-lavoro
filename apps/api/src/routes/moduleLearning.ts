@@ -152,7 +152,8 @@ router.post("/module-lessons/:id/submit", requireAuth, async (req: Request, res:
     .where(eq(moduleQuestionsTable.lessonId, id));
   const byId = new Map(questions.map((q) => [q.id, q]));
 
-  const graded = parsed.data.answers
+  // Una risposta per domanda: ripetere quella giusta non alza il punteggio.
+  const graded = Array.from(new Map(parsed.data.answers.map((a) => [a.questionId, a])).values())
     .filter((a) => byId.has(a.questionId))
     .map((a) => {
       const q = byId.get(a.questionId)!;

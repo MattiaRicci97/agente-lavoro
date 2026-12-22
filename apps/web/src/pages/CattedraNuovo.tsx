@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useCreateMaterial, getListMaterialsQueryKey, useListClasses } from "@sillabo/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { gradeLevelsFor, useInstitutionProfile } from "@/lib/institutionProfile";
 import { useUpload } from "@/hooks/use-upload";
 import { TeacherLayout } from "@/components/TeacherLayout";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -40,6 +41,7 @@ export default function CattedraNuovo() {
   const queryClient = useQueryClient();
   const createMaterial = useCreateMaterial();
   const { data: classes } = useListClasses();
+  const { profile } = useInstitutionProfile();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   // Documento (dispensa, capitolo) o trascrizione di una lezione tenuta in classe.
@@ -122,7 +124,7 @@ export default function CattedraNuovo() {
         onError: (err: any) => {
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Si è verificato un errore durante il caricamento.",
+            description: err?.data?.error ?? "Si è verificato un errore durante il caricamento.",
             variant: "destructive",
           });
         },
@@ -234,11 +236,11 @@ export default function CattedraNuovo() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="1ª Superiore">1ª Superiore</SelectItem>
-                          <SelectItem value="2ª Superiore">2ª Superiore</SelectItem>
-                          <SelectItem value="3ª Superiore">3ª Superiore</SelectItem>
-                          <SelectItem value="4ª Superiore">4ª Superiore</SelectItem>
-                          <SelectItem value="5ª Superiore">5ª Superiore</SelectItem>
+                          {gradeLevelsFor(profile.kind).map((lvl) => (
+                            <SelectItem key={lvl} value={lvl}>
+                              {lvl}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />

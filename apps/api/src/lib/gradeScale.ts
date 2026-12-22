@@ -55,6 +55,12 @@ export function fromTenths(grade: number | null, scale: GradeScale): number | nu
   return Math.round(grade);
 }
 
+/** Media a un decimale di voti gia' nella stessa scala; la lode conta 30. */
+export function averageGrade(grades: Array<number | null>, scale?: GradeScale): number | null {
+  const valid = grades.filter((g): g is number => g !== null).map((g) => (scale === "trentesimi" ? Math.min(30, g) : g));
+  return valid.length ? Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 10) / 10 : null;
+}
+
 /** "7/10", "27/30", "30 e lode", "78/100". */
 export function formatGrade(grade: number | null, scale: GradeScale): string {
   if (grade === null) return "—";

@@ -47,6 +47,8 @@ export interface ScrutinioSummary {
   /** Media per materia, calcolata sui soli voti firmati nel periodo. */
   bySubject: Array<{ subject: string; average: number; count: number }>;
   overallAverage: number | null;
+  /** Scala dei voti; assente negli scrutini piu' vecchi (decimi). */
+  gradeScale?: string;
   gradesCount: number;
   /** Primo e ultimo voto del periodo: dice se sta salendo o scendendo. */
   trend: { first: number; last: number } | null;

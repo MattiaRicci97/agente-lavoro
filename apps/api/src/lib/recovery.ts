@@ -1,4 +1,5 @@
 import { pushToStudents } from "./push";
+import { todayInItaly, addDaysTo } from "./today";
 import { eq, and, inArray, isNull, ne, asc, sql } from "drizzle-orm";
 import {
   db,
@@ -204,7 +205,7 @@ export async function recoverySetDetail(set: RecoverySet): Promise<RecoverySetDe
 }
 
 export function addDays(base: Date, days: number): string {
-  return new Date(base.getTime() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return addDaysTo(todayInItaly(base), days);
 }
 
 export class RecoveryError extends Error {}

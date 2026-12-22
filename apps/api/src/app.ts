@@ -4,6 +4,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { audienceContext } from "./lib/audience";
 import { logger } from "./lib/logger";
+import { AiError } from "./lib/ai";
 
 const app: Express = express();
 
@@ -40,8 +41,18 @@ app.use("/api", audienceContext, router);
 app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   req.log?.error({ err }, "Errore non gestito");
   if (res.headersSent) return;
-  const message = err instanceof Error ? err.message : "Errore interno del server";
-  res.status(500).json({ error: message });
+  if (err instanceof AiError) {
+    res.status(502).json({ error: err.message });
+    return;
+  }
+  // Richiesta malformata o troppo grande (errori di Express, 4xx).
+  const status = (err as { status?: unknown } | null)?.status;
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    res.status(status).json({ error: status === 413 ? "Il contenuto inviato e' troppo grande." : "Richiesta non valida." });
+    return;
+  }
+  // Il dettaglio resta nel log: un errore del database contiene la query e i suoi dati.
+  res.status(500).json({ error: "Qualcosa non ha funzionato. Riprova tra poco." });
 });
 
 export default app;

@@ -1,3 +1,4 @@
+import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
 import { eq, and, or, inArray, desc } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -16,6 +17,7 @@ import {
   teachersTable,
 } from "@sillabo/db";
 import { requireTeacher } from "../middlewares/auth";
+import { averageGrade, isGradeScale, LODE, type GradeScale } from "../lib/gradeScale";
 
 const router: IRouter = Router();
 
@@ -85,11 +87,25 @@ export interface RegistroEntry {
   gradeScale: string;
 }
 
+/**
+ * I voti che possono fare media insieme: quelli nella scala piu' recente. Se
+ * l'istituto e' passato dai decimi ai centesimi, un 7 e un 70 non si sommano.
+ */
+export function comparable(entries: RegistroEntry[]): RegistroEntry[] {
+  const graded = entries.filter((e) => e.grade !== null);
+  const scale = graded[0]?.gradeScale;
+  return graded.filter((e) => e.gradeScale === scale);
+}
+
+/** La scala della media (e dei voti piu' recenti). */
+export function scaleOf(entries: RegistroEntry[]): GradeScale {
+  const scale = comparable(entries)[0]?.gradeScale;
+  return isGradeScale(scale) ? scale : "decimi";
+}
+
 /** Media dei voti firmati, arrotondata a un decimale. */
 export function average(entries: RegistroEntry[]): number | null {
-  const graded = entries.filter((e) => e.grade !== null);
-  if (!graded.length) return null;
-  return Math.round((graded.reduce((s, e) => s + (e.grade ?? 0), 0) / graded.length) * 10) / 10;
+  return averageGrade(comparable(entries).map((e) => e.grade), scaleOf(entries));
 }
 
 /**
@@ -292,6 +308,7 @@ router.get("/classes/:id/registro", requireTeacher, async (req, res): Promise<vo
       name: s.name,
       besDsa: s.besDsa,
       average: average(entries),
+      gradeScale: scaleOf(entries),
       gradesCount: entries.filter((e) => e.grade !== null).length,
       lastDate: entries[0]?.date ?? null,
     };
@@ -365,6 +382,7 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
       gradeLevel: student.gradeLevel,
     },
     average: average(entries),
+    gradeScale: scaleOf(entries),
     entries,
     practice: {
       attempts: attempts.length,
@@ -424,7 +442,9 @@ router.delete("/student-notes/:id", requireTeacher, async (req, res): Promise<vo
 
 /** Cella CSV: virgolette raddoppiate, campo sempre quotato. */
 function csvCell(value: string | number | null): string {
-  const s = value === null ? "" : String(value);
+  let s = value === null ? "" : String(value);
+  // Un testo che comincia cosi' Excel lo eseguirebbe come formula.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
 
@@ -454,17 +474,18 @@ router.get("/classes/:id/registro/export", requireTeacher, async (req, res): Pro
     .orderBy(studentsTable.name);
 
   const entriesByStudent = await signedEntriesByStudent(roster);
-  const lines = ["Studente;Data;Tipo;Materia;Prova;Voto;Firmato da"];
+  const lines = ["Studente;Data;Tipo;Materia;Prova;Voto;Scala;Firmato da"];
   for (const s of roster) {
     for (const e of (entriesByStudent.get(s.id) ?? []).filter((x) => x.grade !== null)) {
       lines.push(
         [
           csvCell(s.name),
-          csvCell(e.date.slice(0, 10)),
+          csvCell(todayInItaly(new Date(e.date))),
           csvCell(e.kind),
           csvCell(e.subject),
           csvCell(e.title),
-          csvCell(e.grade),
+          csvCell(e.gradeScale === "trentesimi" && e.grade === LODE ? "30 e lode" : e.grade),
+          csvCell(e.gradeScale),
           csvCell(e.signedBy),
         ].join(";"),
       );
