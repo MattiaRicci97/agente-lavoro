@@ -1,3 +1,4 @@
+import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
 import { eq, inArray, asc, and, gte } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -11,6 +12,7 @@ import {
   reviewItemsTable,
 } from "@sillabo/db";
 import { requireAuth, requireTeacher } from "../middlewares/auth";
+import { teacherCanManageMaterial } from "../lib/materialAccess";
 import { announceToClasses } from "../lib/classFeed";
 import { teacherClassIds, isClassTeacher } from "../lib/classAccess";
 
@@ -62,6 +64,11 @@ router.post("/exam-dates", requireTeacher, async (req, res): Promise<void> => {
     .where(eq(classesTable.id, parsed.data.classId));
   if (!cls || !(await isClassTeacher(req.teacher!.id, parsed.data.classId))) {
     res.status(404).json({ error: "Classe non trovata" });
+    return;
+  }
+
+  if (parsed.data.materialId && !(await teacherCanManageMaterial(req.teacher!.id, parsed.data.materialId))) {
+    res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
 
@@ -127,7 +134,7 @@ router.get("/exam-dates/mine", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInItaly();
   const rows = await db
     .select({
       id: examDatesTable.id,

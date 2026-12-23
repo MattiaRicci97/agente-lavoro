@@ -1,13 +1,12 @@
 import { Router, type IRouter } from "express";
-import { eq, sql, desc, inArray } from "drizzle-orm";
+import { eq, sql, desc, inArray, and, or, isNull, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   db,
   materialsTable,
   questionsTable,
   quizAttemptsTable,
   oralSessionsTable,
-  classesTable,
-  studentsTable,
   materialClassesTable,
 } from "@sillabo/db";
 import type { GradedAnswerRecord } from "@sillabo/db";
@@ -18,88 +17,20 @@ import {
 } from "@sillabo/api-zod";
 import { attachClassIds } from "../lib/materialClasses";
 import { teacherCanManageMaterial, teacherMaterialIds } from "../lib/materialAccess";
-import { requireTeacher } from "../middlewares/auth";
 import { teacherClassIds } from "../lib/classAccess";
+import { averageGrade, isGradeScale } from "../lib/gradeScale";
+import { requireTeacher } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
 /**
- * Studenti da attenzionare per il docente: mai attivi, inattivi da 7+ giorni
- * o con accuratezza media sotto il 50%. Include il tempo di studio misurato.
+ * Un materiale puo' essere condiviso con classi di altri: il docente vede le
+ * prove delle proprie (e quelle nate prima che si salvasse la classe).
  */
-router.get("/teacher/alerts", requireTeacher, async (req, res): Promise<void> => {
-  const classes = await db
-    .select({ id: classesTable.id, name: classesTable.name })
-    .from(classesTable)
-    .where(inArray(classesTable.id, await teacherClassIds(req.teacher!.id)));
-
-  if (!classes.length) {
-    res.json({ students: [] });
-    return;
-  }
-  const classNames = new Map(classes.map((c) => [c.id, c.name]));
-
-  const roster = await db
-    .select()
-    .from(studentsTable)
-    .where(inArray(studentsTable.classId, classes.map((c) => c.id)));
-
-  const links = await db
-    .select({ materialId: materialClassesTable.materialId })
-    .from(materialClassesTable)
-    .where(inArray(materialClassesTable.classId, classes.map((c) => c.id)));
-  const materialIds = Array.from(new Set(links.map((l) => l.materialId)));
-
-  const attempts = materialIds.length
-    ? await db.select().from(quizAttemptsTable).where(inArray(quizAttemptsTable.materialId, materialIds))
-    : [];
-  const orals = materialIds.length
-    ? await db.select().from(oralSessionsTable).where(inArray(oralSessionsTable.materialId, materialIds))
-    : [];
-
-  const now = Date.now();
-  const WEEK = 7 * 24 * 60 * 60 * 1000;
-
-  const students = roster.map((s) => {
-    const myAttempts = attempts.filter((a) => a.studentName === s.name);
-    const myOrals = orals.filter((o) => o.studentName === s.name);
-
-    const correct = myAttempts.reduce((sum, a) => sum + a.score, 0);
-    const total = myAttempts.reduce((sum, a) => sum + a.total, 0);
-    const accuracyPercent = total > 0 ? Math.round((correct / total) * 100) : null;
-
-    const lastTimes = [
-      ...myAttempts.map((a) => new Date(a.createdAt).getTime()),
-      ...myOrals.map((o) => new Date(o.createdAt).getTime()),
-    ];
-    const lastActivityAt = lastTimes.length ? new Date(Math.max(...lastTimes)).toISOString() : null;
-
-    const studyMinutes = Math.round(myAttempts.reduce((sum, a) => sum + (a.durationSeconds ?? 0), 0) / 60);
-
-    const reasons: string[] = [];
-    if (!lastActivityAt) reasons.push("mai attivo");
-    else if (now - new Date(lastActivityAt).getTime() > WEEK) reasons.push("inattivo da oltre 7 giorni");
-    if (accuracyPercent !== null && accuracyPercent < 50) reasons.push(`accuratezza ${accuracyPercent}%`);
-
-    return {
-      id: s.id,
-      name: s.name,
-      className: classNames.get(s.classId) ?? "",
-      besDsa: s.besDsa,
-      accuracyPercent,
-      lastActivityAt,
-      studyMinutes,
-      attemptsCount: myAttempts.length,
-      oralsCount: myOrals.length,
-      atRisk: reasons.length > 0,
-      reasons,
-    };
-  });
-
-  students.sort((a, b) => Number(b.atRisk) - Number(a.atRisk) || (a.accuracyPercent ?? 101) - (b.accuracyPercent ?? 101));
-
-  res.json({ students });
-});
+async function classScope(teacherId: number): Promise<(col: AnyPgColumn) => SQL> {
+  const ids = await teacherClassIds(teacherId);
+  return (col) => (ids.length ? or(isNull(col), inArray(col, ids))! : isNull(col));
+}
 
 router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise<void> => {
   const params = GetMaterialAnalyticsParams.safeParse(req.params);
@@ -125,15 +56,16 @@ router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise
     return;
   }
 
+  const ofMyClasses = await classScope(req.teacher!.id);
   const quizAttempts = await db
     .select()
     .from(quizAttemptsTable)
-    .where(eq(quizAttemptsTable.materialId, material.id));
+    .where(and(eq(quizAttemptsTable.materialId, material.id), ofMyClasses(quizAttemptsTable.classId)));
 
   const oralSessions = await db
     .select()
     .from(oralSessionsTable)
-    .where(eq(oralSessionsTable.materialId, material.id));
+    .where(and(eq(oralSessionsTable.materialId, material.id), ofMyClasses(oralSessionsTable.classId)));
 
   const studentNames = new Set<string>([
     ...quizAttempts.map((a) => a.studentName),
@@ -148,12 +80,12 @@ router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise
       ) / 10
     : 0;
 
-  const completedOralSessions = oralSessions.filter((s) => s.status === "completata" && s.grade != null);
-  const averageOralGrade = completedOralSessions.length
-    ? Math.round(
-        (completedOralSessions.reduce((sum, s) => sum + (s.grade ?? 0), 0) / completedOralSessions.length) * 10,
-      ) / 10
-    : null;
+  // Solo voti firmati, e solo quelli nella scala piu' recente (non si mescolano).
+  const signed = oralSessions
+    .filter((s) => s.validationStatus === "validata" && s.teacherGrade !== null)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const scale = isGradeScale(signed[0]?.gradeScale) ? signed[0].gradeScale : "decimi";
+  const averageOralGrade = averageGrade(signed.filter((s) => s.gradeScale === scale).map((s) => s.teacherGrade), scale);
 
   const topicStats = new Map<string, { correct: number; total: number }>();
   for (const attempt of quizAttempts) {
@@ -175,18 +107,6 @@ router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise
     }))
     .sort((a, b) => a.accuracyRate - b.accuracyRate);
 
-  const studentScores = new Map<string, { correct: number; total: number }>();
-  for (const attempt of quizAttempts) {
-    const stat = studentScores.get(attempt.studentName) ?? { correct: 0, total: 0 };
-    stat.correct += attempt.score;
-    stat.total += attempt.total;
-    studentScores.set(attempt.studentName, stat);
-  }
-
-  const atRiskStudents = Array.from(studentScores.entries())
-    .filter(([, stat]) => stat.total > 0 && stat.correct / stat.total < 0.5)
-    .map(([name]) => name);
-
   res.json(
     GetMaterialAnalyticsResponse.parse({
       materialId: material.id,
@@ -196,7 +116,8 @@ router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise
       oralSessionsCount: oralSessions.length,
       averageOralGrade,
       topicGaps,
-      atRiskStudents,
+      // Nessuna lista di "studenti a rischio": le difficolta' si leggono sugli obiettivi, non sulle persone.
+      atRiskStudents: [],
     }),
   );
 });
@@ -246,14 +167,15 @@ router.get("/dashboard-summary", requireTeacher, async (req, res): Promise<void>
     .from(questionsTable)
     .where(inArray(questionsTable.materialId, myMaterialIds));
 
+  const ofMyClasses = await classScope(req.teacher!.id);
   const quizAttempts = await db
     .select()
     .from(quizAttemptsTable)
-    .where(inArray(quizAttemptsTable.materialId, myMaterialIds));
+    .where(and(inArray(quizAttemptsTable.materialId, myMaterialIds), ofMyClasses(quizAttemptsTable.classId)));
   const [{ totalOralSessions } = { totalOralSessions: 0 }] = await db
     .select({ totalOralSessions: sql<number>`count(*)::int` })
     .from(oralSessionsTable)
-    .where(inArray(oralSessionsTable.materialId, myMaterialIds));
+    .where(and(inArray(oralSessionsTable.materialId, myMaterialIds), ofMyClasses(oralSessionsTable.classId)));
 
   const averageQuizScorePercent = quizAttempts.length
     ? Math.round(

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, inArray, desc, and } from "drizzle-orm";
+import { eq, inArray, desc, and, or, isNull } from "drizzle-orm";
 import { z } from "zod/v4";
 import { db, materialsTable, questionsTable, quizAttemptsTable, reviewItemsTable } from "@sillabo/db";
 import type { GradedAnswerRecord } from "@sillabo/db";
@@ -10,8 +10,13 @@ import {
   SubmitQuizAttemptBody,
   SubmitQuizAttemptResponse,
 } from "@sillabo/api-zod";
+import { todayInItaly, addDaysTo } from "../lib/today";
 import { gradeQuizAnswer } from "../lib/ai";
 import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { teacherClassIds } from "../lib/classAccess";
+import { teacherCanManageMaterial } from "../lib/materialAccess";
+import { teachersTable, materialObjectivesTable } from "@sillabo/db";
+import { recordEvidence } from "../lib/mastery";
 
 const router: IRouter = Router();
 
@@ -22,10 +27,35 @@ router.get("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promis
     return;
   }
 
+  // Il docente che gestisce il materiale vede tutti i tentativi; lo studente
+  // solo i propri. Chiunque altro non vede nulla.
+  const [teacher] = await db
+    .select({ id: teachersTable.id })
+    .from(teachersTable)
+    .where(eq(teachersTable.authUserId, req.authUserId!));
+  let scope;
+  if (teacher && (await teacherCanManageMaterial(teacher.id, params.data.id))) {
+    const mine = await teacherClassIds(teacher.id);
+    scope = and(
+      eq(quizAttemptsTable.materialId, params.data.id),
+      mine.length ? or(isNull(quizAttemptsTable.classId), inArray(quizAttemptsTable.classId, mine)) : isNull(quizAttemptsTable.classId),
+    );
+  } else {
+    const student = await findApprovedStudentForMaterial(req.authUserId!, params.data.id);
+    if (!student) {
+      res.status(404).json({ error: "Materiale non trovato" });
+      return;
+    }
+    scope = and(
+      eq(quizAttemptsTable.materialId, params.data.id),
+      eq(quizAttemptsTable.authUserId, req.authUserId!),
+    );
+  }
+
   const rows = await db
     .select()
     .from(quizAttemptsTable)
-    .where(eq(quizAttemptsTable.materialId, params.data.id))
+    .where(scope)
     .orderBy(desc(quizAttemptsTable.createdAt));
 
   res.json(ListQuizAttemptsResponse.parse(rows));
@@ -63,7 +93,7 @@ router.get("/materials/:id/quiz-set", requireAuth, async (req, res): Promise<voi
   const pastAttempts = await db
     .select()
     .from(quizAttemptsTable)
-    .where(and(eq(quizAttemptsTable.materialId, materialId), eq(quizAttemptsTable.studentName, student.name)))
+    .where(and(eq(quizAttemptsTable.materialId, materialId), eq(quizAttemptsTable.authUserId, req.authUserId!)))
     .orderBy(desc(quizAttemptsTable.createdAt))
     .limit(10);
 
@@ -127,7 +157,14 @@ router.get("/materials/:id/quiz-set", requireAuth, async (req, res): Promise<voi
   }
 
   res.json({
-    questions: picked.map((q) => ({ id: q.id, question: q.question, topic: q.topic, difficulty: q.difficulty })),
+    questions: picked.map((q) => ({
+      id: q.id,
+      question: q.question,
+      topic: q.topic,
+      difficulty: q.difficulty,
+      // Solo gli aiuti che il docente ha approvato.
+      hints: q.hintsStatus === "approvati" ? q.hints : [],
+    })),
     focusTopics: weakTopics.slice(0, 3),
     level,
   });
@@ -165,7 +202,16 @@ router.post("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promi
 
   const questionIds = parsed.data.answers.map((a) => a.questionId);
   const questions = questionIds.length
-    ? await db.select().from(questionsTable).where(inArray(questionsTable.id, questionIds))
+    ? await db
+        .select()
+        .from(questionsTable)
+        .where(
+          and(
+            inArray(questionsTable.id, questionIds),
+            eq(questionsTable.materialId, material.id),
+            eq(questionsTable.status, "approvata"),
+          ),
+        )
     : [];
   const questionsById = new Map(questions.map((q) => [q.id, q]));
 
@@ -220,20 +266,59 @@ router.post("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promi
     })
     .returning();
 
+  // Pratica: aggiorna il profilo di padronanza, non crea voti. L'obiettivo e'
+  // quello della domanda o, se il materiale ne copre uno solo, quello.
+  try {
+    const linked = await db
+      .select({ objectiveId: materialObjectivesTable.objectiveId })
+      .from(materialObjectivesTable)
+      .where(eq(materialObjectivesTable.materialId, material.id));
+    const fallback = linked.length === 1 ? linked[0].objectiveId : null;
+    await recordEvidence(
+      gradedAnswers.flatMap((a) => {
+        const objectiveId = questionsById.get(a.questionId)?.objectiveId ?? fallback;
+        return objectiveId
+          ? [{
+              studentId: student.id,
+              objectiveId,
+              source: "pratica" as const,
+              outcome: a.correct ? ("corretto" as const) : ("errato" as const),
+              sourceKind: "quiz",
+              sourceId: attempt.id,
+            }]
+          : [];
+      }),
+    );
+  } catch (err) {
+    req.log.error({ err }, "Profilo di padronanza non aggiornato dopo il quiz");
+  }
+
   const missedTopics = Array.from(
     new Set(gradedAnswers.filter((a) => !a.correct && a.topic).map((a) => a.topic)),
   );
 
   if (missedTopics.length > 0) {
     const intervalsInDays = [1, 3, 7];
-    const now = Date.now();
+    const today = todayInItaly();
+    // Un argomento sbagliato di nuovo si ripianifica da oggi: i richiami ancora
+    // aperti sullo stesso argomento non si sommano.
+    await db
+      .delete(reviewItemsTable)
+      .where(
+        and(
+          eq(reviewItemsTable.materialId, material.id),
+          eq(reviewItemsTable.studentName, parsed.data.studentName),
+          eq(reviewItemsTable.status, "da_fare"),
+          inArray(reviewItemsTable.topic, missedTopics),
+        ),
+      );
     await db.insert(reviewItemsTable).values(
       missedTopics.flatMap((topic) =>
         intervalsInDays.map((days) => ({
           materialId: material.id,
           studentName: parsed.data.studentName,
           topic,
-          dueDate: new Date(now + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+          dueDate: addDaysTo(today, days),
           status: "da_fare",
         })),
       ),

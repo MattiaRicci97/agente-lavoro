@@ -241,7 +241,8 @@ export const GetMeResponse = zod.object({
  * @summary Set the authenticated user's role (docente or studente)
  */
 export const SetRoleBody = zod.object({
-  "role": zod.enum(['docente', 'studente'])
+  "role": zod.enum(['docente', 'studente']),
+  "activationCode": zod.string().max(200).optional()
 })
 
 export const SetRoleResponse = zod.object({
@@ -637,6 +638,7 @@ export const StartOralSessionResponse = zod.object({
   "feedback": zod.string().nullable(),
   "validationStatus": zod.enum(['da_validare', 'validata']).optional(),
   "teacherGrade": zod.number().nullable().optional(),
+  "gradeScale": zod.string().optional(),
   "teacherFeedback": zod.string().nullable().optional(),
   "validatedAt": zod.coerce.date().nullable().optional(),
   "createdAt": zod.coerce.date()
@@ -667,6 +669,7 @@ export const ListOralSessionsResponseItem = zod.object({
   "feedback": zod.string().nullable(),
   "validationStatus": zod.enum(['da_validare', 'validata']).optional(),
   "teacherGrade": zod.number().nullable().optional(),
+  "gradeScale": zod.string().optional(),
   "teacherFeedback": zod.string().nullable().optional(),
   "validatedAt": zod.coerce.date().nullable().optional(),
   "createdAt": zod.coerce.date()
@@ -690,6 +693,7 @@ export const GetOralSessionResponse = zod.object({
   "feedback": zod.string().nullable(),
   "validationStatus": zod.enum(['da_validare', 'validata']).optional(),
   "teacherGrade": zod.number().nullable().optional(),
+  "gradeScale": zod.string().optional(),
   "teacherFeedback": zod.string().nullable().optional(),
   "validatedAt": zod.coerce.date().nullable().optional(),
   "createdAt": zod.coerce.date()
@@ -727,6 +731,7 @@ export const ReplyToOralSessionResponse = zod.object({
   "feedback": zod.string().nullable(),
   "validationStatus": zod.enum(['da_validare', 'validata']).optional(),
   "teacherGrade": zod.number().nullable().optional(),
+  "gradeScale": zod.string().optional(),
   "teacherFeedback": zod.string().nullable().optional(),
   "validatedAt": zod.coerce.date().nullable().optional(),
   "createdAt": zod.coerce.date()

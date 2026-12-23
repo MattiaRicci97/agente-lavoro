@@ -30,8 +30,8 @@ export default function CattedraModuli() {
           });
           queryClient.invalidateQueries({ queryKey: getListInstitutionModulesQueryKey(institutionId) });
         },
-        onError: () => {
-          toast({ title: "Errore", description: "Impossibile aggiornare il modulo.", variant: "destructive" });
+        onError: (err: any) => {
+          toast({ title: "Errore", description: err?.data?.error ?? "Impossibile aggiornare il modulo.", variant: "destructive" });
         },
       }
     );

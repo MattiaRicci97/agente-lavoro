@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { setAuthTokenGetter } from "@sillabo/api-client-react";
-import { supabase } from "./supabase";
+import { supabase, RESET_PASSWORD_PATH } from "./supabase";
+import { publicOrigin } from "./native";
+import { unregisterDevice } from "./devices";
 
 export interface AuthUser {
   id: string;
@@ -21,6 +23,10 @@ interface AuthContextValue {
     email: string,
     password: string,
   ) => Promise<{ error: string | null; needsEmailConfirmation: boolean }>;
+  /** Manda il link per scegliere una nuova password. */
+  requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  /** Cambia la password di chi e' entrato (anche dal link ricevuto) e chiude le altre sessioni. */
+  changePassword: (password: string) => Promise<{ error: string | null }>;
   signOut: (options?: { redirectUrl?: string }) => Promise<void>;
 }
 
@@ -83,7 +89,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Se la conferma email e' attiva, Supabase non restituisce una sessione.
         return { error: null, needsEmailConfirmation: !data.session };
       },
+      requestPasswordReset: async (email) => {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: publicOrigin() + RESET_PASSWORD_PATH,
+        });
+        return { error: error ? translateAuthError(error.message) : null };
+      },
+      changePassword: async (password) => {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) return { error: translateAuthError(error.message) };
+        // Se la password era finita in mano a qualcuno, qui perde l'accesso.
+        await supabase.auth.signOut({ scope: "others" });
+        return { error: null };
+      },
       signOut: async (options) => {
+        // Prima di perdere la sessione: altrimenti l'API non saprebbe chi sgancia il telefono.
+        await unregisterDevice();
         await supabase.auth.signOut();
         if (options?.redirectUrl) {
           window.location.assign(options.redirectUrl);
@@ -109,6 +130,9 @@ function translateAuthError(message: string): string {
     [/password should be at least/i, "La password deve avere almeno 6 caratteri"],
     [/email not confirmed/i, "Devi prima confermare la tua email: controlla la casella di posta"],
     [/unable to validate email/i, "Indirizzo email non valido"],
+    [/different from the old password/i, "La nuova password deve essere diversa da quella attuale"],
+    [/session (missing|not found)|jwt expired/i, "Il link è scaduto: chiedine un altro"],
+    [/for security purposes|only request this/i, "Hai appena chiesto un link: aspetta un minuto prima di riprovare"],
     [/rate limit/i, "Troppi tentativi: riprova tra qualche minuto"],
   ];
   for (const [re, translated] of map) {

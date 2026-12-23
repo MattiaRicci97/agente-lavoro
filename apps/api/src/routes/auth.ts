@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, isNull, inArray, sql } from "drizzle-orm";
+import { eq, and, asc, isNull, inArray, sql } from "drizzle-orm";
 import {
   db,
   teachersTable,
@@ -22,6 +22,8 @@ import {
 import { requireAuth, requireTeacher, type AuthUser, forgetCachedUser } from "../middlewares/auth";
 import { updateUserMetadata } from "../lib/supabase";
 import { teacherClassIds } from "../lib/classAccess";
+import { isActivationCode } from "../lib/teacherActivation";
+import { anchorLooseWork } from "../lib/enrolment";
 
 const router: IRouter = Router();
 
@@ -40,7 +42,8 @@ async function buildMe(user: AuthUser) {
       createdAt: studentsTable.createdAt,
     })
     .from(studentsTable)
-    .where(eq(studentsTable.authUserId, authUserId));
+    .where(eq(studentsTable.authUserId, authUserId))
+    .orderBy(asc(studentsTable.id));
 
   const requestRows = await db
     .select({
@@ -64,6 +67,44 @@ async function buildMe(user: AuthUser) {
   };
 }
 
+/** I corsi dello studente, con il nome del corso e di chi lo tiene. */
+router.get("/me/classes", requireAuth, async (req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      classId: classesTable.id,
+      name: classesTable.name,
+      gradeLevel: classesTable.gradeLevel,
+      teacherName: classesTable.teacherName,
+      // Se i docenti di questo corso vedono la segnalazione.
+      besDsaShared: studentsTable.besDsa,
+    })
+    .from(studentsTable)
+    .innerJoin(classesTable, eq(classesTable.id, studentsTable.classId))
+    .where(eq(studentsTable.authUserId, req.authUserId!))
+    .orderBy(asc(classesTable.name));
+  res.json({ classes: rows });
+});
+
+/** Lo studente decide se i docenti di un corso vedono la sua segnalazione BES/DSA. */
+router.patch("/me/classes/:classId", requireAuth, async (req, res): Promise<void> => {
+  const classId = Number(req.params.classId);
+  const share = (req.body as { besDsaShared?: unknown } | undefined)?.besDsaShared;
+  if (!Number.isInteger(classId) || typeof share !== "boolean") {
+    res.status(400).json({ error: "Richiesta non valida" });
+    return;
+  }
+  const [row] = await db
+    .update(studentsTable)
+    .set({ besDsa: share })
+    .where(and(eq(studentsTable.classId, classId), eq(studentsTable.authUserId, req.authUserId!)))
+    .returning({ classId: studentsTable.classId, besDsaShared: studentsTable.besDsa });
+  if (!row) {
+    res.status(404).json({ error: "Corso non trovato" });
+    return;
+  }
+  res.json(row);
+});
+
 router.get("/me", requireAuth, async (req, res): Promise<void> => {
   const me = await buildMe(req.authUser!);
   res.json(GetMeResponse.parse(me));
@@ -84,10 +125,24 @@ router.post("/onboarding/role", requireAuth, async (req, res): Promise<void> => 
     return;
   }
 
+  // Docente lo diventa chi e' gia' registrato come tale o ha il codice del suo
+  // istituto. Il ruolo nei metadati non basta: lo puo' cambiare l'utente.
+  if (parsed.data.role === "docente") {
+    const [known] = await db.select({ id: teachersTable.id }).from(teachersTable).where(eq(teachersTable.authUserId, authUserId));
+    if (!known && !isActivationCode(parsed.data.activationCode)) {
+      res.status(403).json({
+        error: parsed.data.activationCode
+          ? "Codice non valido. Controllalo, o chiedi all'amministratore del tuo istituto un invito."
+          : "Per registrarti come docente serve il codice del tuo istituto, oppure un invito dell'amministratore.",
+      });
+      return;
+    }
+  }
+
   // Salva il ruolo nei metadati dell'utente Supabase, agendo con il suo stesso token.
   try {
     await updateUserMetadata(req.accessToken!, { role: parsed.data.role });
-      forgetCachedUser(req.authUserId!);
+    forgetCachedUser(req.authUserId!);
   } catch (err) {
     req.log.error({ err }, "Failed to persist role in user metadata");
     res.status(500).json({ error: "Impossibile salvare il ruolo. Riprova." });
@@ -254,6 +309,17 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     .where(and(eq(studentsTable.classId, cls.id), eq(studentsTable.authUserId, joinRequest.authUserId)));
 
   if (!student) {
+    // Chi segue gia' altri corsi entra con lo stesso nome; quello che
+    // ha svolto finora resta al corso in cui era. La segnalazione BES/DSA non
+    // si trasferisce: decide lo studente, corso per corso, se comunicarla.
+    const elsewhere = await db
+      .select()
+      .from(studentsTable)
+      .where(eq(studentsTable.authUserId, joinRequest.authUserId))
+      .orderBy(asc(studentsTable.id));
+    const known = elsewhere[0];
+    if (elsewhere.length === 1) await anchorLooseWork(joinRequest.authUserId, known.classId);
+
     // Se la classe e' stata precaricata (import CSV), c'e' gia' un'anagrafica
     // con questo nome ma senza account: la si aggancia invece di duplicarla.
     const [preloaded] = await db
@@ -277,7 +343,11 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     } else {
       [student] = await db
         .insert(studentsTable)
-        .values({ classId: cls.id, authUserId: joinRequest.authUserId, name: joinRequest.studentName })
+        .values({
+          classId: cls.id,
+          authUserId: joinRequest.authUserId,
+          name: known?.name ?? joinRequest.studentName,
+        })
         .returning();
     }
   }

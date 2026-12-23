@@ -50,3 +50,15 @@ export async function updateUserMetadata(
     throw new Error(`Aggiornamento metadati utente fallito (HTTP ${response.status}): ${body.slice(0, 300)}`);
   }
 }
+
+/** Vero se la password e' quella dell'account: si richiede prima di cancellarlo. */
+export async function passwordMatches(email: string, password: string): Promise<boolean> {
+  const response = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: anonKey!, "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (response.ok) return true;
+  if (response.status === 400 || response.status === 401) return false;
+  throw new Error(`Verifica della password non riuscita (HTTP ${response.status})`);
+}

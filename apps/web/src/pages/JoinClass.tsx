@@ -44,7 +44,7 @@ export default function JoinClass() {
         onError: (err: any) => {
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Codice classe non valido.",
+            description: err?.data?.error ?? "Codice classe non valido.",
             variant: "destructive",
           });
         },

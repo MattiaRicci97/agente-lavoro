@@ -32,7 +32,7 @@ const STATUS_MESSAGE: Record<string, string> = {
 export default function Invito() {
   const { token } = useParams();
   const [, setLocation] = useLocation();
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, user, signOut } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   const { data, isLoading, isError } = useQuery({
@@ -40,6 +40,7 @@ export default function Invito() {
     queryFn: () => customFetch<InvitePreview>(`/api/invites/${token}`, { responseType: "json" }),
     retry: false,
   });
+  const wrongAccount = isSignedIn && !!data?.email && data.email.trim().toLowerCase() !== user?.email.trim().toLowerCase();
 
   // Finché l'utente non è loggato, ricordiamo l'invito così da tornarci dopo.
   // Un invito non più valido non deve intrappolare l'utente in un rimbalzo:
@@ -154,6 +155,18 @@ export default function Invito() {
             Vai alla piattaforma
           </Button>
         </div>
+      ) : wrongAccount ? (
+        <div className="space-y-3">
+          <p className="rounded-lg border border-amber-300/60 bg-amber-50/60 p-3 text-sm text-amber-900">
+            L'invito è per <strong>{data.email}</strong>, ma sei entrato come <strong>{user?.email}</strong>.
+          </p>
+          <Button className="w-full" onClick={() => signOut()}>
+            Esci e usa l'indirizzo invitato
+          </Button>
+          <Button variant="outline" className="w-full" onClick={skip}>
+            Resta con questo account
+          </Button>
+        </div>
       ) : isSignedIn ? (
         <div className="space-y-3">
           {error && <p className="text-sm text-destructive">{error}</p>}
@@ -171,7 +184,7 @@ export default function Invito() {
       ) : (
         <div className="space-y-2">
           <p className="text-center text-sm text-muted-foreground">
-            Crea un account (o accedi) per completare l'attivazione.
+            Crea un account (o accedi) con <strong>{data.email}</strong> per completare l'attivazione.
           </p>
           <Button className="w-full" onClick={() => setLocation("/sign-up")}>
             Registrati

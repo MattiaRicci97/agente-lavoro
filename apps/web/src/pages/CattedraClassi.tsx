@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { gradeLevelsFor, useInstitutionProfile } from "@/lib/institutionProfile";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -82,7 +83,7 @@ function ExamCalendarSection() {
   });
 
   const canSubmit = classId && title.trim() && subject.trim() && examDate;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD, ora locale
   const upcoming = (exams ?? []).filter((e) => e.examDate >= today);
 
   return (
@@ -184,17 +185,6 @@ function ExamCalendarSection() {
 function FormLabelPlain({ children }: { children: React.ReactNode }) {
   return <div className="text-sm font-medium leading-none">{children}</div>;
 }
-
-const GRADE_LEVELS = [
-  "1ª Media",
-  "2ª Media",
-  "3ª Media",
-  "1ª Superiore",
-  "2ª Superiore",
-  "3ª Superiore",
-  "4ª Superiore",
-  "5ª Superiore",
-];
 
 const institutionSchema = z.object({
   name: z.string().min(1, "Il nome dell'istituto è obbligatorio"),
@@ -319,6 +309,7 @@ function JoinCode({ code }: { code: string }) {
 }
 
 function ClassesSection({ institutionId }: { institutionId: number }) {
+  const { profile } = useInstitutionProfile();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: classes, isLoading } = useListClasses();
@@ -388,7 +379,7 @@ function ClassesSection({ institutionId }: { institutionId: number }) {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {GRADE_LEVELS.map((lvl) => (
+                        {gradeLevelsFor(profile.kind).map((lvl) => (
                           <SelectItem key={lvl} value={lvl}>
                             {lvl}
                           </SelectItem>
@@ -461,6 +452,7 @@ function ClassesSection({ institutionId }: { institutionId: number }) {
 }
 
 export default function CattedraClassi() {
+  const { terms } = useInstitutionProfile();
   const { data: institutions, isLoading } = useListInstitutions();
   const institution = institutions?.[0];
 
@@ -468,7 +460,7 @@ export default function CattedraClassi() {
     <TeacherLayout>
       <div className="p-8 max-w-5xl mx-auto space-y-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Le mie classi</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{terms.group === "corso" ? "I miei corsi" : "Le mie classi"}</h1>
           <p className="text-muted-foreground mt-1">Gestisci il tuo istituto e le tue classi, e condividi i codici di iscrizione.</p>
         </div>
 

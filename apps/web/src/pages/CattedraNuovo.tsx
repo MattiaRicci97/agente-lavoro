@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useCreateMaterial, getListMaterialsQueryKey, useListClasses } from "@sillabo/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { gradeLevelsFor, useInstitutionProfile } from "@/lib/institutionProfile";
 import { useUpload } from "@/hooks/use-upload";
 import { TeacherLayout } from "@/components/TeacherLayout";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -17,7 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ArrowLeft, Loader2, FileUp, FileText, X } from "lucide-react";
 import { Link } from "wouter";
 
-const ACCEPTED_EXTENSIONS = [".pdf", ".doc", ".docx"];
+const ACCEPTED_EXTENSIONS = [".pdf", ".doc", ".docx", ".txt", ".vtt", ".srt"];
 
 const schema = z
   .object({
@@ -40,8 +41,12 @@ export default function CattedraNuovo() {
   const queryClient = useQueryClient();
   const createMaterial = useCreateMaterial();
   const { data: classes } = useListClasses();
+  const { profile } = useInstitutionProfile();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Documento (dispensa, capitolo) o trascrizione di una lezione tenuta in classe.
+  const [kind, setKind] = useState<"documento" | "lezione">("documento");
+  const [lessonDate, setLessonDate] = useState("");
 
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
@@ -72,7 +77,7 @@ export default function CattedraNuovo() {
     if (!ACCEPTED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))) {
       toast({
         title: "Formato non supportato",
-        description: "Sono ammessi solo file PDF e Word (.pdf, .doc, .docx).",
+        description: "Sono ammessi PDF, Word e, per le trascrizioni, .txt, .vtt o .srt.",
         variant: "destructive",
       });
       e.target.value = "";
@@ -103,6 +108,8 @@ export default function CattedraNuovo() {
           fileUrl: fileUrl || undefined,
           fileName: fileName || undefined,
           classIds: classIds.map((id) => parseInt(id)),
+          // Campi dell'archivio del corso, non presenti nello schema generato.
+          ...({ kind, lessonDate: kind === "lezione" && lessonDate ? lessonDate : null } as object),
         },
       },
       {
@@ -117,7 +124,7 @@ export default function CattedraNuovo() {
         onError: (err: any) => {
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Si è verificato un errore durante il caricamento.",
+            description: err?.data?.error ?? "Si è verificato un errore durante il caricamento.",
             variant: "destructive",
           });
         },
@@ -142,6 +149,34 @@ export default function CattedraNuovo() {
         <div className="bg-card border rounded-xl p-6 shadow-sm">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm font-medium">Cosa stai caricando?</span>
+                  <div className="inline-flex rounded-md border overflow-hidden bg-card">
+                    {(["documento", "lezione"] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setKind(k)}
+                        className={"px-3 py-1.5 text-sm transition-colors " + (kind === k ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+                      >
+                        {k === "documento" ? "Documento" : "Lezione (trascrizione)"}
+                      </button>
+                    ))}
+                  </div>
+                  {kind === "lezione" && (
+                    <label className="flex items-center gap-2 text-sm">
+                      Tenuta il
+                      <Input type="date" className="w-44 bg-card" value={lessonDate} onChange={(e) => setLessonDate(e.target.value)} />
+                    </label>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {kind === "lezione"
+                    ? "Carica o incolla la trascrizione della lezione (.txt, .vtt, .srt, oppure PDF/Word): Meet, Teams e molti registratori la esportano. Rileggila prima di condividerla: gli studenti la potranno interrogare dalla chat di ripasso."
+                    : "Tutto il materiale condiviso con la classe entra nell'archivio del corso, su cui gli studenti possono fare domande dalla chat di ripasso."}
+                </p>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <FormField
                   control={form.control}
@@ -163,8 +198,27 @@ export default function CattedraNuovo() {
                     <FormItem>
                       <FormLabel>Materia</FormLabel>
                       <FormControl>
-                        <Input placeholder="es. Storia" {...field} />
+                        <Input placeholder="es. Storia" list="subject-suggestions" {...field} />
                       </FormControl>
+                      {/* Nomi suggeriti: usare lo stesso nome della mappa degli obiettivi fa funzionare diagnosi e recupero. */}
+                      <datalist id="subject-suggestions">
+                        {[
+                          "Matematica",
+                          "Italiano",
+                          "Inglese",
+                          "Fisica",
+                          "Storia",
+                          "Geografia",
+                          "Scienze",
+                          "Latino",
+                          "Filosofia",
+                          "Informatica",
+                          "Diritto ed economia",
+                          "Storia dell'arte",
+                        ].map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -182,11 +236,11 @@ export default function CattedraNuovo() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="1^ Superiore">1ª Superiore</SelectItem>
-                          <SelectItem value="2^ Superiore">2ª Superiore</SelectItem>
-                          <SelectItem value="3^ Superiore">3ª Superiore</SelectItem>
-                          <SelectItem value="4^ Superiore">4ª Superiore</SelectItem>
-                          <SelectItem value="5^ Superiore">5ª Superiore</SelectItem>
+                          {gradeLevelsFor(profile.kind).map((lvl) => (
+                            <SelectItem key={lvl} value={lvl}>
+                              {lvl}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -238,13 +292,13 @@ export default function CattedraNuovo() {
                 name="fileUrl"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Carica il materiale (PDF o Word)</FormLabel>
+                    <FormLabel>Carica il file (PDF, Word o trascrizione)</FormLabel>
                     <FormControl>
                       <div>
                         <input
                           ref={fileInputRef}
                           type="file"
-                          accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                          accept=".pdf,.doc,.docx,.txt,.vtt,.srt,text/plain,text/vtt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                           className="hidden"
                           onChange={handleFileChange}
                           disabled={isUploading}

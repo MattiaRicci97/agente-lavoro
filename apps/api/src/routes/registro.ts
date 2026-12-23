@@ -1,5 +1,6 @@
+import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
-import { eq, and, or, inArray, desc } from "drizzle-orm";
+import { eq, and, or, inArray, isNull, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -15,7 +16,9 @@ import {
   classTeachersTable,
   teachersTable,
 } from "@sillabo/db";
+import { isCoordinator } from "../lib/classAccess";
 import { requireTeacher } from "../middlewares/auth";
+import { averageGrade, isGradeScale, LODE, type GradeScale } from "../lib/gradeScale";
 
 const router: IRouter = Router();
 
@@ -81,13 +84,29 @@ export interface RegistroEntry {
   feedback: string | null;
   /** Chi ha firmato: nel consiglio di classe i voti sono di piu' colleghi. */
   signedBy: string | null;
+  /** "decimi" | "trentesimi" | "centesimi": la scala del voto. */
+  gradeScale: string;
+}
+
+/**
+ * I voti che possono fare media insieme: quelli nella scala piu' recente. Se
+ * l'istituto e' passato dai decimi ai centesimi, un 7 e un 70 non si sommano.
+ */
+export function comparable(entries: RegistroEntry[]): RegistroEntry[] {
+  const graded = entries.filter((e) => e.grade !== null);
+  const scale = graded[0]?.gradeScale;
+  return graded.filter((e) => e.gradeScale === scale);
+}
+
+/** La scala della media (e dei voti piu' recenti). */
+export function scaleOf(entries: RegistroEntry[]): GradeScale {
+  const scale = comparable(entries)[0]?.gradeScale;
+  return isGradeScale(scale) ? scale : "decimi";
 }
 
 /** Media dei voti firmati, arrotondata a un decimale. */
 export function average(entries: RegistroEntry[]): number | null {
-  const graded = entries.filter((e) => e.grade !== null);
-  if (!graded.length) return null;
-  return Math.round((graded.reduce((s, e) => s + (e.grade ?? 0), 0) / graded.length) * 10) / 10;
+  return averageGrade(comparable(entries).map((e) => e.grade), scaleOf(entries));
 }
 
 /**
@@ -109,10 +128,13 @@ export async function signedEntriesByStudent(
 
   /** A chi appartiene una prova: prima l'utente, poi il nome dentro la classe. */
   const byUser = new Map(roster.filter((s) => s.authUserId).map((s) => [s.authUserId!, s.id]));
+  const byUserAndClass = new Map(roster.filter((s) => s.authUserId).map((s) => [`${s.classId}|${s.authUserId}`, s.id]));
   const byNameAndClass = new Map(roster.map((s) => [`${s.classId}|${s.name}`, s.id]));
   const owner = (authUserId: string | null, name: string, classId: number | null): number | null => {
     if (authUserId) {
-      const byId = byUser.get(authUserId);
+      // Chi segue piu' corsi ha voti in ciascuno: qui entrano solo quelli presi
+      // in questa classe. Senza classe (prove vecchie) vale la persona.
+      const byId = classId !== null ? byUserAndClass.get(`${classId}|${authUserId}`) : byUser.get(authUserId);
       if (byId !== undefined) return byId;
     }
     return byNameAndClass.get(`${classId}|${name}`) ?? null;
@@ -143,6 +165,7 @@ export async function signedEntriesByStudent(
       subject: photoCorrectionsTable.subject,
       title: photoCorrectionsTable.assignmentPrompt,
       grade: photoCorrectionsTable.teacherGrade,
+      gradeScale: photoCorrectionsTable.gradeScale,
       feedback: photoCorrectionsTable.teacherFeedback,
       signedBy: teachersTable.name,
     })
@@ -169,6 +192,7 @@ export async function signedEntriesByStudent(
       grade: p.grade,
       feedback: p.feedback,
       signedBy: p.signedBy,
+      gradeScale: p.gradeScale,
     });
   }
 
@@ -183,6 +207,7 @@ export async function signedEntriesByStudent(
       subject: materialsTable.subject,
       title: materialsTable.title,
       grade: oralSessionsTable.teacherGrade,
+      gradeScale: oralSessionsTable.gradeScale,
       feedback: oralSessionsTable.teacherFeedback,
       signedBy: teachersTable.name,
     })
@@ -206,6 +231,7 @@ export async function signedEntriesByStudent(
       grade: o.grade,
       feedback: o.feedback,
       signedBy: o.signedBy,
+      gradeScale: o.gradeScale,
     });
   }
 
@@ -221,6 +247,7 @@ export async function signedEntriesByStudent(
       title: materialsTable.title,
       examType: writtenExamsTable.examType,
       grade: writtenExamSubmissionsTable.teacherGrade,
+      gradeScale: writtenExamSubmissionsTable.gradeScale,
       feedback: writtenExamSubmissionsTable.teacherFeedback,
       signedBy: teachersTable.name,
     })
@@ -249,6 +276,7 @@ export async function signedEntriesByStudent(
       grade: w.grade,
       feedback: w.feedback,
       signedBy: w.signedBy,
+      gradeScale: w.gradeScale,
     });
   }
 
@@ -284,6 +312,7 @@ router.get("/classes/:id/registro", requireTeacher, async (req, res): Promise<vo
       name: s.name,
       besDsa: s.besDsa,
       average: average(entries),
+      gradeScale: scaleOf(entries),
       gradesCount: entries.filter((e) => e.grade !== null).length,
       lastDate: entries[0]?.date ?? null,
     };
@@ -311,7 +340,9 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
 
   const entries = (await signedEntriesByStudent([student])).get(student.id) ?? [];
 
-  // I quiz sono esercitazione, non valutazione: restano contati a parte.
+  // I quiz sono esercitazione, non valutazione: restano contati a parte. Come per
+  // i voti, contano quelli di questa classe; senza classe (prove vecchie) vale la
+  // persona.
   const attempts = await db
     .select({
       id: quizAttemptsTable.id,
@@ -323,7 +354,10 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
     .where(
       student.authUserId
         ? or(
-            eq(quizAttemptsTable.authUserId, student.authUserId),
+            and(
+              eq(quizAttemptsTable.authUserId, student.authUserId),
+              or(eq(quizAttemptsTable.classId, student.classId), isNull(quizAttemptsTable.classId)),
+            ),
             and(
               eq(quizAttemptsTable.studentName, student.name),
               eq(quizAttemptsTable.classId, student.classId),
@@ -356,7 +390,9 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
       className: student.className,
       gradeLevel: student.gradeLevel,
     },
+    canRemove: await isCoordinator(req.teacher!.id, student.classId),
     average: average(entries),
+    gradeScale: scaleOf(entries),
     entries,
     practice: {
       attempts: attempts.length,
@@ -416,7 +452,9 @@ router.delete("/student-notes/:id", requireTeacher, async (req, res): Promise<vo
 
 /** Cella CSV: virgolette raddoppiate, campo sempre quotato. */
 function csvCell(value: string | number | null): string {
-  const s = value === null ? "" : String(value);
+  let s = value === null ? "" : String(value);
+  // Un testo che comincia cosi' Excel lo eseguirebbe come formula.
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
 
@@ -446,17 +484,18 @@ router.get("/classes/:id/registro/export", requireTeacher, async (req, res): Pro
     .orderBy(studentsTable.name);
 
   const entriesByStudent = await signedEntriesByStudent(roster);
-  const lines = ["Studente;Data;Tipo;Materia;Prova;Voto;Firmato da"];
+  const lines = ["Studente;Data;Tipo;Materia;Prova;Voto;Scala;Firmato da"];
   for (const s of roster) {
     for (const e of (entriesByStudent.get(s.id) ?? []).filter((x) => x.grade !== null)) {
       lines.push(
         [
           csvCell(s.name),
-          csvCell(e.date.slice(0, 10)),
+          csvCell(todayInItaly(new Date(e.date))),
           csvCell(e.kind),
           csvCell(e.subject),
           csvCell(e.title),
-          csvCell(e.grade),
+          csvCell(e.gradeScale === "trentesimi" && e.grade === LODE ? "30 e lode" : e.grade),
+          csvCell(e.gradeScale),
           csvCell(e.signedBy),
         ].join(";"),
       );

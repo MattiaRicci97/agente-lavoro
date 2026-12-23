@@ -12,8 +12,9 @@ import {
   type ScrutinioSummary,
 } from "@sillabo/db";
 import { requireTeacher } from "../middlewares/auth";
-import { isClassTeacher, isCoordinator } from "../lib/classAccess";
-import { signedEntriesByStudent, average, type RegistroEntry } from "./registro";
+import { isClassTeacher, isCoordinator, teacherClassRoles, TUTOR_ROLE } from "../lib/classAccess";
+import { signedEntriesByStudent, average, comparable, scaleOf, type RegistroEntry } from "./registro";
+import { averageGrade } from "../lib/gradeScale";
 import { draftGiudizio } from "../lib/ai";
 
 const router: IRouter = Router();
@@ -35,7 +36,7 @@ function buildSummary(
   entries: RegistroEntry[],
   practice: { attempts: number; correct: number; answered: number },
 ): ScrutinioSummary {
-  const graded = entries.filter((e) => e.grade !== null);
+  const graded = comparable(entries);
 
   const perSubject = new Map<string, number[]>();
   for (const e of graded) {
@@ -47,7 +48,7 @@ function buildSummary(
   const bySubject = Array.from(perSubject.entries())
     .map(([subject, grades]) => ({
       subject,
-      average: Math.round((grades.reduce((a, b) => a + b, 0) / grades.length) * 10) / 10,
+      average: averageGrade(grades, scaleOf(entries))!,
       count: grades.length,
     }))
     .sort((a, b) => a.subject.localeCompare(b.subject));
@@ -62,6 +63,7 @@ function buildSummary(
   return {
     bySubject,
     overallAverage: average(entries),
+    gradeScale: scaleOf(entries),
     gradesCount: graded.length,
     trend,
     practice: {
@@ -275,6 +277,7 @@ router.post("/scrutinio-entries/:id/draft", requireTeacher, async (req, res): Pr
       periodLabel: row.scrutinio.label,
       bySubject: s.bySubject,
       overallAverage: s.overallAverage,
+      gradeScale: s.gradeScale ?? "decimi",
       gradesCount: s.gradesCount,
       trend: s.trend,
       practice: s.practice,
@@ -334,6 +337,13 @@ router.patch("/scrutinio-entries/:id", requireTeacher, async (req, res): Promise
   }
 
   const wantsApproval = parsed.data.status === "approvato";
+  if (wantsApproval && (await teacherClassRoles(req.teacher!.id)).get(row.scrutinio.classId) === TUTOR_ROLE) {
+    res.status(403).json({ error: "Un tutor può preparare il giudizio: lo approva un docente della classe" });
+    return;
+  }
+  // L'approvazione vale per il testo approvato: se cambia, va riapprovato.
+  const textChanged = parsed.data.giudizio !== undefined && parsed.data.giudizio !== row.entry.giudizio;
+  const status = parsed.data.status ?? (textChanged && row.entry.status === "approvato" ? "bozza" : undefined);
   const finalText = (parsed.data.giudizio ?? row.entry.giudizio).trim();
   if (wantsApproval && !finalText) {
     res.status(400).json({ error: "Non si approva un giudizio vuoto" });
@@ -344,10 +354,10 @@ router.patch("/scrutinio-entries/:id", requireTeacher, async (req, res): Promise
     .update(scrutinioEntriesTable)
     .set({
       ...(parsed.data.giudizio !== undefined ? { giudizio: parsed.data.giudizio } : {}),
-      ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+      ...(status !== undefined ? { status } : {}),
       ...(wantsApproval
         ? { approvedByTeacherId: req.teacher!.id, approvedAt: new Date() }
-        : parsed.data.status === "bozza"
+        : status === "bozza"
           ? { approvedByTeacherId: null, approvedAt: null }
           : {}),
     })

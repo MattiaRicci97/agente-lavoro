@@ -175,6 +175,8 @@ export const SetRoleInputRole = {
 
 export interface SetRoleInput {
   role: SetRoleInputRole;
+  /** Il codice dell'istituto: serve a chi si registra come docente senza invito. */
+  activationCode?: string;
 }
 
 /**

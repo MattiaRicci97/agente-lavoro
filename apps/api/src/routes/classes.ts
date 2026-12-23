@@ -20,6 +20,7 @@ import {
   CreateStudentResponse,
 } from "@sillabo/api-zod";
 import { requireAuth, requireTeacher } from "../middlewares/auth";
+import { teacherCanAccessInstitution } from "../lib/objectives";
 import {
   teacherClassIds,
   isClassTeacher,
@@ -37,12 +38,13 @@ const JoinSchema = z.object({
 const AddTeacherSchema = z.object({
   email: z.string().trim().email().max(320),
   subject: z.string().trim().max(100).default(""),
-  role: z.enum(["coordinatore", "docente"]).default("docente"),
+  /** Il tutor prepara le correzioni; le conferma un docente o il coordinatore. */
+  role: z.enum(["coordinatore", "docente", "tutor"]).default("docente"),
 });
 
 const UpdateTeacherSchema = z.object({
   subject: z.string().trim().max(100).optional(),
-  role: z.enum(["coordinatore", "docente"]).optional(),
+  role: z.enum(["coordinatore", "docente", "tutor"]).optional(),
 });
 
 function generateJoinCode(): string {
@@ -287,7 +289,7 @@ router.patch("/classes/:id/teachers/:memberId", requireTeacher, async (req, res)
   }
 
   // La classe non puo' restare senza coordinatore.
-  if (target.role === "coordinatore" && parsed.data.role === "docente") {
+  if (target.role === "coordinatore" && parsed.data.role && parsed.data.role !== "coordinatore") {
     const [{ coordinators }] = await db
       .select({ coordinators: count() })
       .from(classTeachersTable)
@@ -357,6 +359,11 @@ router.post("/classes", requireTeacher, async (req, res): Promise<void> => {
     return;
   }
 
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, parsed.data.institutionId))) {
+    res.status(403).json({ error: "Puoi creare classi solo nel tuo istituto" });
+    return;
+  }
+
   let joinCode = generateJoinCode();
   for (let attempts = 0; attempts < 5; attempts++) {
     const [existing] = await db.select().from(classesTable).where(eq(classesTable.joinCode, joinCode));
@@ -405,7 +412,8 @@ router.get("/classes/:id/students", requireAuth, async (req, res): Promise<void>
     .where(eq(studentsTable.classId, params.data.id))
     .orderBy(studentsTable.name);
 
-  res.json(ListStudentsResponse.parse(rows));
+  // La segnalazione BES/DSA e' un dato sulla salute: la vedono i docenti, non i compagni.
+  res.json(ListStudentsResponse.parse(teacher ? rows : rows.map((r) => ({ ...r, besDsa: false }))));
 });
 
 router.post("/classes/:id/students", requireTeacher, async (req, res): Promise<void> => {

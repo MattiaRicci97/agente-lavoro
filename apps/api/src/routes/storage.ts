@@ -24,7 +24,7 @@ router.post("/storage/uploads/request-url", requireAuth, async (req: Request, re
 
   try {
     const { name, size, contentType } = parsed.data;
-    const { uploadURL, objectPath } = await createUploadUrl(req.accessToken!, name);
+    const { uploadURL, objectPath } = await createUploadUrl(req.accessToken!, req.authUserId!, name);
 
     res.json(
       RequestUploadUrlResponse.parse({

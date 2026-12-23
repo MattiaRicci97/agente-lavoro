@@ -4,6 +4,8 @@ import { useSetRole } from "@sillabo/api-client-react";
 import { SetRoleInputRole } from "@sillabo/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@sillabo/api-client-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { BookOpen, GraduationCap, Loader2 } from "lucide-react";
@@ -15,11 +17,15 @@ export default function Onboarding() {
   const { toast } = useToast();
   const setRole = useSetRole();
   const [selected, setSelected] = useState<"docente" | "studente" | null>(null);
+  const [askCode, setAskCode] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
 
-  function choose(role: "docente" | "studente") {
+  function choose(role: "docente" | "studente", activationCode?: string) {
     setSelected(role);
+    setCodeError(null);
     setRole.mutate(
-      { data: { role: role as SetRoleInputRole } },
+      { data: { role: role as SetRoleInputRole, activationCode } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
@@ -27,9 +33,13 @@ export default function Onboarding() {
         },
         onError: (err: any) => {
           setSelected(null);
+          if (role === "docente" && err?.status === 403) {
+            setCodeError(err?.data?.error ?? "Codice non valido.");
+            return;
+          }
           toast({
             title: "Errore",
-            description: err?.response?.data?.error ?? "Impossibile impostare il ruolo.",
+            description: err?.data?.error ?? "Impossibile impostare il ruolo.",
             variant: "destructive",
           });
         },
@@ -49,7 +59,8 @@ export default function Onboarding() {
         <div className="grid md:grid-cols-2 gap-6">
           <button
             type="button"
-            onClick={() => choose("docente")}
+            onClick={() => setAskCode(true)}
+            aria-expanded={askCode}
             disabled={setRole.isPending}
             className="group p-8 bg-card rounded-2xl border border-card-border shadow-sm transition-all hover:shadow-md hover:border-primary/40 hover:-translate-y-0.5 flex flex-col items-center text-center space-y-4 disabled:opacity-60"
           >
@@ -81,6 +92,37 @@ export default function Onboarding() {
             <p className="text-muted-foreground text-sm">Entra in una classe con il codice fornito dal tuo docente.</p>
           </button>
         </div>
+
+        {askCode && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              choose("docente", code.trim());
+            }}
+            className="mx-auto max-w-md space-y-3 rounded-2xl border bg-card p-6 text-left"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="activation-code">Codice del tuo istituto</Label>
+              <Input
+                id="activation-code"
+                autoFocus
+                autoComplete="off"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+              <p className="text-sm text-muted-foreground">
+                Lo riceve chi attiva Sillabo per l'istituto. Se un collega lo usa già, chiedigli un invito: basta aprire il
+                link, senza codice.
+              </p>
+            </div>
+            {codeError && <p className="text-sm text-destructive">{codeError}</p>}
+            <Button type="submit" className="w-full" disabled={setRole.isPending || !code.trim()}>
+              {setRole.isPending && selected === "docente" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Entra come docente
+            </Button>
+          </form>
+        )}
       </div>
     </div>
   );

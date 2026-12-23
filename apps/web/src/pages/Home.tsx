@@ -30,7 +30,7 @@ const features = [
   {
     icon: Sparkles,
     title: "Assistente per il docente",
-    text: "Chiedi chi è in difficoltà e su cosa. Risposte sui dati reali della classe.",
+    text: "Chiedi quali argomenti riprendere. Risposte sui dati reali della classe.",
   },
 ];
 
@@ -138,7 +138,12 @@ export default function Home() {
       <footer className="border-t border-border/60">
         <div className="container mx-auto flex flex-col items-center justify-between gap-3 px-6 py-8 text-sm text-muted-foreground sm:flex-row">
           <Logo className="text-primary/80" size="sm" />
-          <span>Dati in Europa · Costruito per la scuola italiana</span>
+          <span>
+            Dati conservati in Europa ·{" "}
+            <Link href="/privacy" className="hover:underline">
+              Informativa sui dati
+            </Link>
+          </span>
         </div>
       </footer>
     </div>
