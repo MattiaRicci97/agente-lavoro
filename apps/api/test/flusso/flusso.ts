@@ -123,13 +123,22 @@ const insts: number[] = [];
 // --- 1. il percorso principale
 const eco = await course("universita", "Economia");
 const dir = await course("universita", "Diritto", eco.inst);
-teachers.push(eco.teacher, dir.teacher);
+const sta = await course("universita", "Statistica", eco.inst);
+teachers.push(eco.teacher, dir.teacher, sta.teacher);
 insts.push(eco.inst);
 const anna = student("anna");
 const a = await openAs(anna);
 const te = await openAs(eco.user);
 const td = await openAs(dir.user);
+const ts = await openAs(sta.user);
 
+/** Si sposta toccando il menu, senza ricaricare la pagina: come fa una persona. */
+const menu = (href: string) => a.page.locator(`nav a[href="${href}"]`).filter({ visible: true }).first().click();
+const askToJoin = async (code: string) => {
+  await a.page.locator("#join-code").fill(code);
+  await a.page.getByRole("button", { name: "Chiedi di entrare" }).click();
+  await a.page.getByText("In attesa del docente").waitFor();
+};
 const approve = async (t: typeof te) => {
   await t.page.goto(`${base}/cattedra/richieste`);
   await t.page.getByRole("button", { name: "Approva" }).click();
@@ -148,11 +157,25 @@ await step("Lo studente trova il materiale del corso", async () => {
 }, a.page);
 await step("Lo studente aggiunge un secondo corso dal profilo", async () => {
   await a.page.goto(`${base}/studio/profilo`);
-  await a.page.locator("#join-code").fill(dir.cls.joinCode);
-  await a.page.getByRole("button", { name: "Chiedi di entrare" }).click();
-  await a.page.getByText("In attesa del docente").waitFor();
+  await askToJoin(dir.cls.joinCode);
 }, a.page);
 await step("Il secondo docente approva", () => approve(td), td.page);
+await step("Il corso appena approvato compare passando dal menu", async () => {
+  await menu("/studio");
+  await a.page.getByText("Dispensa di Diritto").waitFor();
+  await a.page.getByRole("group", { name: "Filtra per corso" }).getByRole("button", { name: "Diritto" }).waitFor();
+  await menu("/studio/foto");
+  await a.page.getByLabel(/A quale corso/).locator("option", { hasText: "Docente Diritto" }).waitFor({ state: "attached" });
+}, a.page);
+await step("Un altro corso arriva con i suoi materiali, sempre dal menu", async () => {
+  // Qui l'elenco dei materiali e' gia' stato letto da poco: deve aggiornarsi lo stesso.
+  await menu("/studio/profilo");
+  await askToJoin(sta.cls.joinCode);
+  await approve(ts);
+  await menu("/studio");
+  await a.page.getByRole("group", { name: "Filtra per corso" }).getByRole("button", { name: "Statistica" }).click();
+  await a.page.getByText("Dispensa di Statistica").waitFor();
+}, a.page);
 await step("Lo studente vede entrambi i corsi e li filtra", async () => {
   await a.page.goto(`${base}/studio/profilo`);
   await a.page.getByText("Docente Diritto").waitFor();
@@ -187,7 +210,7 @@ await step("Un docente non apre il materiale del collega", async () => {
   const r = await h.api(`/materials/${eco.material}`, { token: dir.token });
   if (r.status !== 404) problem(`atteso 404, ricevuto ${r.status}`);
 });
-await Promise.all([a.close(), te.close(), td.close()]);
+await Promise.all([a.close(), te.close(), td.close(), ts.close()]);
 
 // --- 2. ogni pagina, per ogni tipo d'istituto
 const source = fs.readFileSync(path.resolve(import.meta.dirname, "../../../web/src/App.tsx"), "utf8");
