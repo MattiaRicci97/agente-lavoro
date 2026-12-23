@@ -31,3 +31,5 @@ export * from "./guided";
 export * from "./materialTools";
 export * from "./invalsi";
 export * from "./materialViews";
+export * from "./aiUsage";
+export * from "./fileDeletions";

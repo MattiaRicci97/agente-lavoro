@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "@sillabo/api-client-react";
 import { StudentLayout } from "@/components/StudentLayout";
 import { MyClassesCard } from "@/components/MyClassesCard";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { MY_CLASSES_KEY } from "@/lib/myClasses";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -116,6 +117,8 @@ export default function StudioProfilo() {
         )}
 
         <MyClassesCard certified={!!profile?.besDsa} />
+
+        <DeleteAccountCard role="studente" />
       </div>
     </StudentLayout>
   );

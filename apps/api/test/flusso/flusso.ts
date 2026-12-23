@@ -67,7 +67,12 @@ async function openAs(user: FakeUser, mobile = false) {
   const ctx = await browser.newContext({ locale: "it-IT", viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 } });
   const authUser = { id: user.id, aud: "authenticated", role: "authenticated", email: user.email, app_metadata: {}, user_metadata: { role: user.role, full_name: user.name }, created_at: new Date().toISOString() };
   const session = { access_token: token, refresh_token: "r", token_type: "bearer", expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, user: authUser };
-  await ctx.addInitScript((s: string) => localStorage.setItem("sb-fake-auth-token", s), JSON.stringify(session));
+  // Una volta sola: chi esce deve restare fuori anche ricaricando.
+  await ctx.addInitScript((s: string) => {
+    if (sessionStorage.getItem("prova")) return;
+    sessionStorage.setItem("prova", "1");
+    localStorage.setItem("sb-fake-auth-token", s);
+  }, JSON.stringify(session));
   // Niente esce dalla macchina: ne' font, ne' Supabase.
   await ctx.route("**/*", (route: any) => {
     const url = new URL(route.request().url());
@@ -242,6 +247,91 @@ await step("Un docente non apre il materiale del collega", async () => {
   const r = await h.api(`/materials/${eco.material}`, { token: dir.token });
   if (r.status !== 404) problem(`atteso 404, ricevuto ${r.status}`);
 });
+// Accessi e cancellazioni: con account a parte, cosi' il resto della prova non cambia.
+await step("Senza codice non si diventa docente, con il codice si'", async () => {
+  process.env.TEACHER_ACTIVATION_CODES = "PROVA-FLUSSO-2026";
+  const u = await openAs({ ...student("nuovo-docente"), role: null, name: "Nuovo Docente" });
+  await u.page.goto(`${base}/onboarding`);
+  await u.page.getByRole("button", { name: /Sono un docente/ }).click();
+  await u.page.getByLabel("Codice del tuo istituto").fill("CODICE-A-CASO-1");
+  const expected = problems.length;
+  await u.page.getByRole("button", { name: "Entra come docente" }).click();
+  await u.page.getByText("Codice non valido").waitFor();
+  // Il rifiuto del server qui e' il risultato giusto.
+  problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.includes("/onboarding/role -> 403")));
+  await u.page.getByLabel("Codice del tuo istituto").fill("prova flusso 2026");
+  await u.page.getByRole("button", { name: "Entra come docente" }).click();
+  await u.page.waitForURL(`${base}/cattedra`);
+  await u.close();
+});
+await step("Il docente toglie uno studente dal corso", async () => {
+  const gone = student("tolto");
+  const sid = await id(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${dir.cls.id}, ${gone.id}, 'Ugo Tolto') RETURNING id`);
+  await td.page.goto(`${base}/cattedra/registro/studente/${sid}`);
+  await td.page.getByRole("button", { name: "Togli dal corso" }).click();
+  await td.page.screenshot({ path: path.join(OUT, "togli-studente.png") });
+  const confirm = td.page.getByRole("alertdialog").getByRole("button", { name: "Togli dal corso" });
+  if (await confirm.isEnabled()) problem("si conferma senza scrivere il nome");
+  await td.page.getByLabel(/Per confermare/).fill("ugo tolto");
+  await confirm.click();
+  await td.page.waitForURL(`${base}/cattedra/registro`);
+  if ((await db.execute(sql`SELECT 1 FROM students WHERE id = ${sid}`)).rows.length) problem("lo studente c'e' ancora");
+}, td.page);
+await step("Uno studente cancella il proprio account", async () => {
+  const gone = student("via");
+  await db.execute(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${dir.cls.id}, ${gone.id}, 'Eva Via')`);
+  const u = await openAs(gone);
+  await u.page.goto(`${base}/studio/profilo`);
+  await u.page.getByRole("button", { name: "Cancella il mio account" }).click();
+  await u.page.getByLabel(/Scrivi la tua password/).fill("password-giusta");
+  await u.page.screenshot({ path: path.join(OUT, "cancella-account.png") });
+  await u.page.getByRole("button", { name: "Cancella per sempre" }).click();
+  await u.page.getByRole("link", { name: "Crea un account" }).first().waitFor();
+  if ((await db.execute(sql`SELECT 1 FROM students WHERE auth_user_id = ${gone.id}`)).rows.length) problem("i dati ci sono ancora");
+  await u.close();
+});
+await step("Chi ha dimenticato la password ne sceglie un'altra", async () => {
+  const u = await openAs(student("smemorato"));
+  // Prima da fuori: chiede il link.
+  const ctx = await browser.newContext({ locale: "it-IT" });
+  let asked = "";
+  await ctx.route("http://fake.local/**", (route: any) => {
+    asked = route.request().url() + (route.request().postData() ?? "");
+    return route.fulfill({ json: {}, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } });
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(`${base}/sign-in`);
+  await page.getByRole("link", { name: "Password dimenticata?" }).click();
+  await page.getByLabel("Email").fill("anna@prova.it");
+  await page.getByRole("button", { name: "Mandami il link" }).click();
+  await page.getByText("Controlla la tua email").waitFor();
+  if (!asked.includes("/recover") || !decodeURIComponent(asked).includes(`${base}/nuova-password`)) problem(`richiesta inattesa: ${asked}`);
+  await page.goto(`${base}/nuova-password`);
+  await page.getByText("Link scaduto").waitFor();
+  // Un link che arriva alla home finisce comunque sulla pagina giusta.
+  await page.goto(`${base}/#access_token=x&type=recovery`);
+  await page.waitForURL(/nuova-password/);
+  await ctx.close();
+  // Poi dal link: la sessione c'e' gia'.
+  await u.page.goto(`${base}/nuova-password`);
+  await u.page.getByLabel("Nuova password").fill("nuova-segreta");
+  await u.page.screenshot({ path: path.join(OUT, "nuova-password.png") });
+  await u.page.getByRole("button", { name: "Salva la password" }).click();
+  await u.page.waitForURL(`${base}/entra-in-classe`);
+  await u.close();
+});
+await step("L'informativa si legge senza accedere", async () => {
+  const ctx = await browser.newContext({ locale: "it-IT", viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const outside: string[] = [];
+  page.on("request", (r: any) => { if (!r.url().startsWith(base) && !r.url().startsWith("data:")) outside.push(r.url()); });
+  await page.goto(`${base}/privacy`);
+  await page.getByRole("heading", { name: "Come trattiamo i tuoi dati" }).waitFor();
+  await page.screenshot({ path: path.join(OUT, "privacy.png") });
+  if (outside.length) problem(`richieste a terzi: ${outside.join(", ")}`);
+  await ctx.close();
+});
 await Promise.all([a.close(), te.close(), td.close(), ts.close()]);
 
 // --- 2. ogni pagina, per ogni tipo d'istituto
@@ -324,6 +414,7 @@ console.log(report);
 await browser.close();
 site.close();
 const list = (ids: number[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
+await db.execute(sql`DELETE FROM teachers WHERE auth_user_id = ${student("nuovo-docente").id}`);
 await db.execute(sql`DELETE FROM materials WHERE teacher_id IN (${list(teachers)})`);
 await db.execute(sql`DELETE FROM institutions WHERE id IN (${list(insts)})`);
 await db.execute(sql`DELETE FROM teachers WHERE id IN (${list(teachers)})`);

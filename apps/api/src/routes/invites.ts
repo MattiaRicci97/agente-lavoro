@@ -274,6 +274,13 @@ router.post("/invites/:token/accept", requireAuth, async (req, res): Promise<voi
     res.status(410).json({ error: "Questo invito è scaduto. Chiedine uno nuovo all'amministratore." });
     return;
   }
+  // L'invito e' personale: il link inoltrato a un altro non apre l'istituto.
+  if (invite.email.trim().toLowerCase() !== req.authUser!.email.trim().toLowerCase()) {
+    res.status(403).json({
+      error: `Questo invito è per ${invite.email}, ma sei entrato come ${req.authUser!.email}. Esci e accedi con l'indirizzo invitato, oppure chiedi un nuovo invito.`,
+    });
+    return;
+  }
 
   const [institution] = await db
     .select()

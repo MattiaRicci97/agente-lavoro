@@ -16,6 +16,7 @@ import {
   classTeachersTable,
   teachersTable,
 } from "@sillabo/db";
+import { isCoordinator } from "../lib/classAccess";
 import { requireTeacher } from "../middlewares/auth";
 import { averageGrade, isGradeScale, LODE, type GradeScale } from "../lib/gradeScale";
 
@@ -389,6 +390,7 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
       className: student.className,
       gradeLevel: student.gradeLevel,
     },
+    canRemove: await isCoordinator(req.teacher!.id, student.classId),
     average: average(entries),
     gradeScale: scaleOf(entries),
     entries,

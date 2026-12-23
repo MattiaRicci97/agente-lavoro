@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { MasteryList } from "@/components/MasteryList";
 import type { MasteryRow } from "@/lib/mastery";
 import { customFetch } from "@sillabo/api-client-react";
+import { RemoveStudentCard } from "@/components/RemoveStudentCard";
 import { TeacherLayout } from "@/components/TeacherLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ interface Detail {
   entries: Entry[];
   practice: { attempts: number; accuracyPercent: number | null; lastAt: string | null };
   notes: Note[];
+  canRemove: boolean;
 }
 
 const KIND: Record<Entry["kind"], { label: string; icon: LucideIcon }> = {
@@ -336,6 +338,8 @@ export default function CattedraStudente() {
             ))}
           </CardContent>
         </Card>
+
+        {data.canRemove && <RemoveStudentCard student={student} />}
       </div>
     </TeacherLayout>
   );

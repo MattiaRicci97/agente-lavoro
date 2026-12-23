@@ -17,13 +17,36 @@ import { resolveProfile, type InstitutionKind } from "./institutionProfile";
 interface AudienceStore {
   req: Request;
   kind?: Promise<InstitutionKind>;
+  /** L'assistente si e' fermato per il tetto di spesa: lo si dice a chi aspetta. */
+  limitMessage?: string;
 }
 
 const storage = new AsyncLocalStorage<AudienceStore>();
 
 /** Middleware: rende disponibile la richiesta corrente a chi chiama l'assistente. */
-export function audienceContext(req: Request, _res: Response, next: NextFunction): void {
-  storage.run({ req }, () => next());
+export function audienceContext(req: Request, res: Response, next: NextFunction): void {
+  const store: AudienceStore = { req };
+  // Ogni funzione ha il suo "riprova tra poco": davanti al tetto di spesa
+  // sarebbe un consiglio sbagliato, quindi qui vince il motivo vero.
+  const json = res.json.bind(res);
+  res.json = (body: unknown) => {
+    if (store.limitMessage && res.statusCode >= 500) {
+      res.status(429);
+      return json({ error: store.limitMessage });
+    }
+    return json(body);
+  };
+  storage.run(store, () => next());
+}
+
+/** La richiesta in corso, se c'e'. */
+export function currentRequest(): Request | undefined {
+  return storage.getStore()?.req;
+}
+
+export function noteLimitReached(message: string): void {
+  const store = storage.getStore();
+  if (store) store.limitMessage = message;
 }
 
 /** Gli istituti di chi chiama: come docente (membro o tramite classi) e come studente. */

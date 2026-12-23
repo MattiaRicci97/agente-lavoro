@@ -11,6 +11,9 @@ import NotFound from "@/pages/not-found";
 import Home from "./pages/Home";
 import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
+import PasswordDimenticata from "./pages/PasswordDimenticata";
+import NuovaPassword from "./pages/NuovaPassword";
+import Privacy from "./pages/Privacy";
 import Onboarding from "./pages/Onboarding";
 import Invito, { PENDING_INVITE_KEY } from "./pages/Invito";
 import JoinClass from "./pages/JoinClass";
@@ -178,6 +181,9 @@ function Router() {
       <Route path="/" component={HomeRedirect} />
       <Route path="/sign-in" component={SignIn} />
       <Route path="/sign-up" component={SignUp} />
+      <Route path="/password-dimenticata" component={PasswordDimenticata} />
+      <Route path="/nuova-password" component={NuovaPassword} />
+      <Route path="/privacy" component={Privacy} />
 
       <Route path="/onboarding">
         <AuthedAllowUnroledGate>

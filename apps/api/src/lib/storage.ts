@@ -73,3 +73,15 @@ export async function downloadObject(accessToken: string, objectPath: string): P
   }
   return Buffer.from(await data.arrayBuffer());
 }
+
+/**
+ * Cancella dei file dal bucket per conto dell'utente. Passano solo quelli gia'
+ * in lista in file_deletions (vedi lib/erasure.ts).
+ */
+export async function removeObjects(accessToken: string, keys: string[]): Promise<void> {
+  const bucket = supabaseForUser(accessToken).storage.from(STORAGE_BUCKET);
+  for (let i = 0; i < keys.length; i += 100) {
+    const { error } = await bucket.remove(keys.slice(i, i + 100));
+    if (error) throw new Error(`Cancellazione dei file non riuscita: ${error.message}`);
+  }
+}

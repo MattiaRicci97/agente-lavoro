@@ -13,8 +13,11 @@ import type { AddressInfo } from "node:net";
 export interface FakeUser {
   id: string;
   email: string;
-  role: "docente" | "studente";
+  /** Null = account appena creato, che non ha ancora scelto. */
+  role: "docente" | "studente" | null;
   name: string;
+  /** Se manca, vale "password-giusta". */
+  password?: string;
   /** Lo studente ha dichiarato una certificazione nel proprio profilo. */
   besDsa?: boolean;
 }
@@ -32,6 +35,12 @@ export interface Harness {
   anthropicReplies(fn: (request: { system?: string; messages: unknown[] }) => string | unknown[]): void;
   /** Le richieste ricevute dal finto Anthropic, per controllare cosa e' stato inviato. */
   anthropicRequests: Array<{ system?: string; messages: unknown[] }>;
+  /** I file che l'API ha chiesto al deposito di cancellare. */
+  removedFiles: string[];
+  /** Simula un deposito dei file che rifiuta la cancellazione. */
+  storageFails(fails: boolean): void;
+  /** I token che il finto Anthropic dichiara di aver consumato. */
+  anthropicUsage(usage: { input_tokens: number; output_tokens: number }): void;
   stop(): Promise<void>;
 }
 
@@ -40,6 +49,9 @@ export async function startHarness(): Promise<Harness> {
   if (!databaseUrl) throw new Error("TEST_DATABASE_URL non impostata");
 
   const users = new Map<string, FakeUser>();
+  const removedFiles: string[] = [];
+  let storageFailing = false;
+  let usage = { input_tokens: 1, output_tokens: 1 };
 
   const gotrue = http.createServer(async (req, res) => {
     if (["GET", "PUT"].includes(req.method!) && req.url?.startsWith("/auth/v1/user")) {
@@ -54,9 +66,10 @@ export async function startHarness(): Promise<Harness> {
         // Aggiornamento del profilo: come Supabase, unisce i metadati.
         let body = "";
         for await (const chunk of req) body += chunk;
-        const { data } = JSON.parse(body) as { data: { full_name?: string; bes_dsa?: boolean } };
+        const { data } = JSON.parse(body) as { data: { full_name?: string; bes_dsa?: boolean; role?: FakeUser["role"] } };
         if (data.full_name !== undefined) user.name = data.full_name;
         if (data.bes_dsa !== undefined) user.besDsa = data.bes_dsa;
+        if (data.role !== undefined) user.role = data.role;
       }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -69,6 +82,24 @@ export async function startHarness(): Promise<Harness> {
           created_at: new Date().toISOString(),
         }),
       );
+      return;
+    }
+    if (req.method === "POST" && req.url?.startsWith("/auth/v1/token")) {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const { email, password } = JSON.parse(body) as { email: string; password: string };
+      const ok = [...users.values()].some((u) => u.email === email && (u.password ?? "password-giusta") === password);
+      res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
+      res.end(JSON.stringify(ok ? { access_token: "x" } : { error_code: "invalid_credentials" }));
+      return;
+    }
+    if (req.method === "DELETE" && req.url?.startsWith("/storage/v1/object/materials")) {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const { prefixes } = JSON.parse(body) as { prefixes: string[] };
+      if (!storageFailing) removedFiles.push(...prefixes);
+      res.writeHead(storageFailing ? 500 : 200, { "content-type": "application/json" });
+      res.end(JSON.stringify(storageFailing ? { message: "deposito guasto" } : prefixes.map((name) => ({ name }))));
       return;
     }
     res.writeHead(404);
@@ -109,7 +140,7 @@ export async function startHarness(): Promise<Harness> {
           content: typeof out === "string" ? [{ type: "text", text: out }] : out,
           stop_reason: typeof out !== "string" && out.some((b) => (b as { type?: string }).type === "tool_use") ? "tool_use" : "end_turn",
           stop_sequence: null,
-          usage: { input_tokens: 1, output_tokens: 1 },
+          usage,
         }),
       );
     });
@@ -154,6 +185,13 @@ export async function startHarness(): Promise<Harness> {
       reply = fn;
     },
     anthropicRequests,
+    removedFiles,
+    storageFails(fails) {
+      storageFailing = fails;
+    },
+    anthropicUsage(next) {
+      usage = next;
+    },
     async stop() {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await new Promise<void>((resolve) => gotrue.close(() => resolve()));

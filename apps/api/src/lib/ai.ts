@@ -2,12 +2,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod/v4";
 import { logger } from "./logger";
 import { currentAudience, adaptSystemPrompt } from "./audience";
+import { AiError } from "./aiError";
+import { reserveSpend, settleSpend } from "./aiBudget";
+
+export { AiError };
 
 // Client Anthropic creato solo al primo utilizzo: cosi' il server si avvia
 // anche se la chiave non e' impostata, e sono solo le funzioni AI a fallire
 // (con un errore chiaro) invece di far crashare l'intero server all'avvio.
-/** Un errore dell'assistente: il messaggio e' scritto per chi usa Sillabo. */
-export class AiError extends Error {}
 
 let _anthropic: Anthropic | null = null;
 function getAnthropic(): Anthropic {
@@ -24,7 +26,8 @@ const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6";
 
 /**
  * Ogni chiamata al modello passa da qui: le istruzioni si adattano al tipo
- * d'istituto di chi sta usando Sillabo (scuola, universita', business school).
+ * d'istituto di chi sta usando Sillabo (scuola, universita', business school)
+ * e la spesa si conta, fermandosi al tetto (lib/aiBudget.ts).
  */
 async function createMessage(
   params: Anthropic.MessageCreateParamsNonStreaming,
@@ -32,9 +35,13 @@ async function createMessage(
   const kind = await currentAudience();
   const system = typeof params.system === "string" ? adaptSystemPrompt(params.system, kind) : params.system;
   const client = getAnthropic();
+  const reservation = await reserveSpend({ ...params, system });
   try {
-    return await client.messages.create({ ...params, system });
+    const message = await client.messages.create({ ...params, system });
+    await settleSpend(reservation, message.usage);
+    return message;
   } catch (err) {
+    await settleSpend(reservation, null);
     logger.error({ err }, "Chiamata all'assistente fallita");
     throw new AiError("L'assistente in questo momento non risponde. Riprova tra poco.");
   }
@@ -580,7 +587,7 @@ export async function askStudyTutor(
   question: string,
 ): Promise<string> {
   const inclusivo = besDsa
-    ? "Lo studente ha dichiarato BES/DSA: usa frasi brevi e dirette, lessico semplice, un concetto alla volta, elenchi puntati e grassetto per le parole chiave. Evita subordinate complesse. "
+    ? "Usa frasi brevi e dirette, lessico semplice, un concetto alla volta, elenchi puntati e grassetto per le parole chiave. Evita subordinate complesse. "
     : "";
 
   const message = await createMessage({
@@ -1043,7 +1050,7 @@ export async function askCourseAssistant(input: {
 }): Promise<{ answer: string; usedPassages: CoursePassage[] }> {
   const used = [...input.initialPassages];
   const inclusivo = input.besDsa
-    ? "Lo studente ha dichiarato BES/DSA: frasi brevi, lessico semplice, un concetto alla volta, elenchi puntati. "
+    ? "Scrivi con frasi brevi, lessico semplice, un concetto alla volta, elenchi puntati. "
     : "";
   const system =
     `Sei l'assistente di ripasso di Sillabo per il corso di ${input.subject} (${input.gradeLevel}). ` +
@@ -1313,7 +1320,7 @@ export async function generateReviewPlan(input: {
       "Sei un docente italiano che prepara un piano di ripasso breve e concreto per uno studente delle superiori, usando SOLO il materiale del corso fornito. " +
       "Da 3 a 6 passi, in ordine: ogni passo dice cosa rileggere o rifare e come verificare da soli di aver capito. " +
       "Nei 'sources' di ogni passo metti i numeri dei passaggi su cui si basa. Non inventare contenuti che non sono nei passaggi. " +
-      (input.besDsa ? "Lo studente ha dichiarato BES/DSA: passi brevi, una sola cosa per passo, linguaggio semplice. " : "") +
+      (input.besDsa ? "Usa passi brevi, una sola cosa per passo, linguaggio semplice. " : "") +
       "Rispondi SOLO con JSON valido.",
     messages: [
       {

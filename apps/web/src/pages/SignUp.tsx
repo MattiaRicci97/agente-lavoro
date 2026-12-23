@@ -115,6 +115,13 @@ export default function SignUp() {
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Registrati
             </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Prima di registrarti leggi{" "}
+              <Link href="/privacy" className="text-primary hover:underline">
+                come trattiamo i tuoi dati
+              </Link>
+              .
+            </p>
           </form>
           <p className="text-sm text-muted-foreground text-center mt-4">
             Hai gia' un account?{" "}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { customFetch } from "@sillabo/api-client-react";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { TeacherLayout } from "@/components/TeacherLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -228,6 +229,8 @@ export default function CattedraProfilo() {
             </div>
           </form>
         )}
+
+        <DeleteAccountCard role="docente" />
       </div>
     </TeacherLayout>
   );

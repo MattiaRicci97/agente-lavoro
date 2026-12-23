@@ -241,7 +241,8 @@ export const GetMeResponse = zod.object({
  * @summary Set the authenticated user's role (docente or studente)
  */
 export const SetRoleBody = zod.object({
-  "role": zod.enum(['docente', 'studente'])
+  "role": zod.enum(['docente', 'studente']),
+  "activationCode": zod.string().max(200).optional()
 })
 
 export const SetRoleResponse = zod.object({

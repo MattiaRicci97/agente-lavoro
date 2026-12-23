@@ -36,11 +36,14 @@ import invalsiRouter from "./invalsi";
 import participationRouter from "./participation";
 import institutionProfileRouter from "./institutionProfile";
 
+import erasureRouter from "./erasure";
+
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(storageRouter);
 router.use(authRouter);
+router.use(erasureRouter);
 router.use(profileRouter);
 router.use(materialsRouter);
 router.use(questionsRouter);

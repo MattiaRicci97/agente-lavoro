@@ -80,6 +80,8 @@ const APP_TABLES = [
   "guided_activity_materials",
   "guided_activity_objectives",
   "guided_activity_sessions",
+  "ai_usage",
+  "file_deletions",
 ];
 
 const MODULE_CATALOG: Array<{
@@ -520,6 +522,23 @@ async function main() {
         `CREATE POLICY "sillabo authenticated read" ON storage.objects
          FOR SELECT TO authenticated
          USING (bucket_id = 'materials' AND sillabo_private.can_read_upload(name, owner_id, auth.uid()::text))`,
+      );
+      // Si cancella solo cio' che il server ha messo in lista (file_deletions).
+      await client.query(`
+        CREATE OR REPLACE FUNCTION sillabo_private.can_delete_upload(object_name text, uid text)
+        RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
+          SELECT EXISTS (
+            SELECT 1 FROM public.file_deletions d
+            WHERE d.object_name = $1 AND d.requested_by_auth_user_id = $2
+          )
+        $fn$`);
+      await client.query(`REVOKE ALL ON FUNCTION sillabo_private.can_delete_upload(text, text) FROM PUBLIC`);
+      await client.query(`GRANT EXECUTE ON FUNCTION sillabo_private.can_delete_upload(text, text) TO authenticated`);
+      await client.query(`DROP POLICY IF EXISTS "sillabo authenticated delete" ON storage.objects`);
+      await client.query(
+        `CREATE POLICY "sillabo authenticated delete" ON storage.objects
+         FOR DELETE TO authenticated
+         USING (bucket_id = 'materials' AND sillabo_private.can_delete_upload(name, auth.uid()::text))`,
       );
       console.log(`✓ Bucket "materials" e policy storage configurati`);
     } else {

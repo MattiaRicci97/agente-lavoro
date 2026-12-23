@@ -112,11 +112,8 @@ router.post("/institutions/:id/claim", requireTeacher, async (req, res): Promise
     return;
   }
 
-  const [institution] = await db
-    .select()
-    .from(institutionsTable)
-    .where(eq(institutionsTable.id, institutionId));
-  if (!institution) {
+  // Lo rivendica solo chi ci insegna: per gli altri non esiste.
+  if (!(await teacherCanAccessInstitution(req.teacher!.id, institutionId))) {
     res.status(404).json({ error: "Istituto non trovato" });
     return;
   }

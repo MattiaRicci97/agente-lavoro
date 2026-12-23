@@ -22,6 +22,7 @@ import {
 import { requireAuth, requireTeacher, type AuthUser, forgetCachedUser } from "../middlewares/auth";
 import { updateUserMetadata } from "../lib/supabase";
 import { teacherClassIds } from "../lib/classAccess";
+import { isActivationCode } from "../lib/teacherActivation";
 import { anchorLooseWork } from "../lib/enrolment";
 
 const router: IRouter = Router();
@@ -124,10 +125,24 @@ router.post("/onboarding/role", requireAuth, async (req, res): Promise<void> => 
     return;
   }
 
+  // Docente lo diventa chi e' gia' registrato come tale o ha il codice del suo
+  // istituto. Il ruolo nei metadati non basta: lo puo' cambiare l'utente.
+  if (parsed.data.role === "docente") {
+    const [known] = await db.select({ id: teachersTable.id }).from(teachersTable).where(eq(teachersTable.authUserId, authUserId));
+    if (!known && !isActivationCode(parsed.data.activationCode)) {
+      res.status(403).json({
+        error: parsed.data.activationCode
+          ? "Codice non valido. Controllalo, o chiedi all'amministratore del tuo istituto un invito."
+          : "Per registrarti come docente serve il codice del tuo istituto, oppure un invito dell'amministratore.",
+      });
+      return;
+    }
+  }
+
   // Salva il ruolo nei metadati dell'utente Supabase, agendo con il suo stesso token.
   try {
     await updateUserMetadata(req.accessToken!, { role: parsed.data.role });
-      forgetCachedUser(req.authUserId!);
+    forgetCachedUser(req.authUserId!);
   } catch (err) {
     req.log.error({ err }, "Failed to persist role in user metadata");
     res.status(500).json({ error: "Impossibile salvare il ruolo. Riprova." });

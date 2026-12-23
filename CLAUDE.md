@@ -23,6 +23,7 @@ LMS AI-nativo per scuole, università e business school. Monorepo pnpm: `apps/we
 - Si lavora sul ramo di sviluppo indicato nella sessione. `main` non si tocca.
 - Servono sempre il sì esplicito del fondatore: unire o aprire PR, pubblicare, toccare il database vero (Supabase), inviare email o messaggi, spendere, cancellare dati.
 - Un bug corretto porta con sé un test che prima falliva.
+- Una tabella nuova che ricorda una persona va aggiunta a `lib/erasure.ts` (cancellazione) e, se cambia quali dati si raccolgono o a chi vanno, si aggiorna `apps/web/src/content/privacy.ts`.
 - Si riferisce ciò che si è verificato, distinguendolo da ciò che si suppone. Se un controllo non è partito, si dice.
 - Con il fondatore si parla in italiano semplice, senza gergo: cosa succede a chi usa Sillabo, non quale funzione è rotta.
 
