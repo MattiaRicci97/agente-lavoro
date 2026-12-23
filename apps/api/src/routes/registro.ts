@@ -1,6 +1,6 @@
 import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
-import { eq, and, or, inArray, desc } from "drizzle-orm";
+import { eq, and, or, inArray, isNull, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -339,7 +339,9 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
 
   const entries = (await signedEntriesByStudent([student])).get(student.id) ?? [];
 
-  // I quiz sono esercitazione, non valutazione: restano contati a parte.
+  // I quiz sono esercitazione, non valutazione: restano contati a parte. Come per
+  // i voti, contano quelli di questa classe; senza classe (prove vecchie) vale la
+  // persona.
   const attempts = await db
     .select({
       id: quizAttemptsTable.id,
@@ -351,7 +353,10 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
     .where(
       student.authUserId
         ? or(
-            eq(quizAttemptsTable.authUserId, student.authUserId),
+            and(
+              eq(quizAttemptsTable.authUserId, student.authUserId),
+              or(eq(quizAttemptsTable.classId, student.classId), isNull(quizAttemptsTable.classId)),
+            ),
             and(
               eq(quizAttemptsTable.studentName, student.name),
               eq(quizAttemptsTable.classId, student.classId),

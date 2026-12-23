@@ -99,6 +99,24 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
     expect(csv).not.toContain("Economia");
   });
 
+  it("la scheda dello studente conta solo i quiz del corso", async () => {
+    const quiz = (c: Course, classId: number | null, score: number) =>
+      db.execute(sql`INSERT INTO quiz_attempts (material_id, auth_user_id, class_id, student_name, score, total, graded_answers)
+        VALUES (${c.material}, ${uid}, ${classId}, 'Anna Neri', ${score}, 10, '[]')`);
+    const practice = async (c: Course) => {
+      const [{ studentId }] = await registro(c);
+      return (await get<{ practice: { attempts: number; accuracyPercent: number | null } }>(`/students/${studentId}/registro`, c.token)).practice;
+    };
+    await quiz(eco, eco.cls, 10);
+    await quiz(eco, eco.cls, 8);
+    await quiz(dir, dir.cls, 2);
+    expect(await practice(eco)).toMatchObject({ attempts: 2, accuracyPercent: 90 });
+    expect(await practice(dir)).toMatchObject({ attempts: 1, accuracyPercent: 20 });
+    // Una prova vecchia, senza classe: come per i voti, vale la persona.
+    await quiz(eco, null, 6);
+    expect(await practice(eco)).toMatchObject({ attempts: 3, accuracyPercent: 80 });
+  });
+
   it("una foto senza corso non finisce al docente sbagliato", async () => {
     const photo = { imageObjectPath: `/objects/uploads/${uid}/3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b/f.jpg`, fileName: "f.jpg", subject: "Altro" };
     const res = await h.api(`/photo-corrections`, { method: "POST", token: anna, json: photo });
