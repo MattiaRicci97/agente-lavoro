@@ -41,11 +41,11 @@ async function buildClassSnapshot(teacherId: number): Promise<{ snapshot: string
   const students = await db.select().from(studentsTable).where(inArray(studentsTable.classId, classIds));
 
   const names = pseudonyms(students);
-  const byUser = new Map(students.filter((s) => s.authUserId).map((s) => [s.authUserId!, s]));
+  const byUser = new Map(students.filter((s) => s.authUserId).map((s) => [`${s.classId}|${s.authUserId}`, s]));
   const byName = new Map(students.map((s) => [`${s.classId}|${s.name}`, s]));
   /** Il codice di chi ha svolto una prova; null se non e' (piu') in classe. */
   const codeOf = (row: { authUserId: string | null; classId: number | null; studentName: string }) => {
-    const s = (row.authUserId ? byUser.get(row.authUserId) : undefined) ?? byName.get(`${row.classId}|${row.studentName}`);
+    const s = (row.authUserId ? byUser.get(`${row.classId}|${row.authUserId}`) : undefined) ?? byName.get(`${row.classId}|${row.studentName}`);
     return s ? names.codeFor(s.id) : null;
   };
 

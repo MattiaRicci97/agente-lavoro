@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, isNull, inArray, sql } from "drizzle-orm";
+import { eq, and, asc, isNull, inArray, sql } from "drizzle-orm";
 import {
   db,
   teachersTable,
@@ -22,6 +22,7 @@ import {
 import { requireAuth, requireTeacher, type AuthUser, forgetCachedUser } from "../middlewares/auth";
 import { updateUserMetadata } from "../lib/supabase";
 import { teacherClassIds } from "../lib/classAccess";
+import { anchorLooseWork } from "../lib/enrolment";
 
 const router: IRouter = Router();
 
@@ -40,7 +41,8 @@ async function buildMe(user: AuthUser) {
       createdAt: studentsTable.createdAt,
     })
     .from(studentsTable)
-    .where(eq(studentsTable.authUserId, authUserId));
+    .where(eq(studentsTable.authUserId, authUserId))
+    .orderBy(asc(studentsTable.id));
 
   const requestRows = await db
     .select({
@@ -63,6 +65,22 @@ async function buildMe(user: AuthUser) {
     joinRequests: requestRows,
   };
 }
+
+/** I corsi dello studente, con il nome del corso e di chi lo tiene. */
+router.get("/me/classes", requireAuth, async (req, res): Promise<void> => {
+  const rows = await db
+    .select({
+      classId: classesTable.id,
+      name: classesTable.name,
+      gradeLevel: classesTable.gradeLevel,
+      teacherName: classesTable.teacherName,
+    })
+    .from(studentsTable)
+    .innerJoin(classesTable, eq(classesTable.id, studentsTable.classId))
+    .where(eq(studentsTable.authUserId, req.authUserId!))
+    .orderBy(asc(classesTable.name));
+  res.json({ classes: rows });
+});
 
 router.get("/me", requireAuth, async (req, res): Promise<void> => {
   const me = await buildMe(req.authUser!);
@@ -254,14 +272,16 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     .where(and(eq(studentsTable.classId, cls.id), eq(studentsTable.authUserId, joinRequest.authUserId)));
 
   if (!student) {
-    const [elsewhere] = await db
-      .select({ id: studentsTable.id })
+    // Chi segue gia' altri corsi entra con lo stesso nome e le stesse
+    // esigenze; quello che ha svolto finora resta al corso in cui era.
+    const elsewhere = await db
+      .select()
       .from(studentsTable)
-      .where(eq(studentsTable.authUserId, joinRequest.authUserId));
-    if (elsewhere) {
-      res.status(409).json({ error: "Questo studente è già iscritto a un'altra classe: per ora un account può stare in una classe sola." });
-      return;
-    }
+      .where(eq(studentsTable.authUserId, joinRequest.authUserId))
+      .orderBy(asc(studentsTable.id));
+    const known = elsewhere[0];
+    if (elsewhere.length === 1) await anchorLooseWork(joinRequest.authUserId, known.classId);
+
     // Se la classe e' stata precaricata (import CSV), c'e' gia' un'anagrafica
     // con questo nome ma senza account: la si aggancia invece di duplicarla.
     const [preloaded] = await db
@@ -279,13 +299,18 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     if (preloaded) {
       [student] = await db
         .update(studentsTable)
-        .set({ authUserId: joinRequest.authUserId })
+        .set({ authUserId: joinRequest.authUserId, ...(known ? { besDsa: known.besDsa || preloaded.besDsa } : {}) })
         .where(eq(studentsTable.id, preloaded.id))
         .returning();
     } else {
       [student] = await db
         .insert(studentsTable)
-        .values({ classId: cls.id, authUserId: joinRequest.authUserId, name: joinRequest.studentName })
+        .values({
+          classId: cls.id,
+          authUserId: joinRequest.authUserId,
+          name: known?.name ?? joinRequest.studentName,
+          besDsa: known?.besDsa ?? false,
+        })
         .returning();
     }
   }

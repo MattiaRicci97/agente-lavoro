@@ -3,7 +3,9 @@ import { StudentAgenda } from "@/components/StudentAgenda";
 import { StudentNotices } from "@/components/StudentNotices";
 import { MyMastery } from "@/components/MyMastery";
 import { useListMaterials, useGetMe, customFetch } from "@sillabo/api-client-react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useMyClasses } from "@/lib/myClasses";
 import { StudentLayout } from "@/components/StudentLayout";
 import { timeGreeting, firstName } from "@/lib/greeting";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +23,10 @@ export default function StudioDashboard() {
     queryKey: ["mySharedTools"],
     queryFn: () => customFetch<{ materialIds: number[] }>("/api/me/shared-tools", { responseType: "json" }),
   });
+  // Con piu' corsi si sceglie di quale vedere i materiali.
+  const classes = useMyClasses();
+  const [classId, setClassId] = useState<number | null>(null);
+  const shown = (materials ?? []).filter((m) => classId === null || m.classIds?.includes(classId));
   const withTools = new Set(sharedTools?.materialIds ?? []);
 
   const name = firstName(me?.studentMemberships?.[0]?.name);
@@ -58,12 +64,28 @@ export default function StudioDashboard() {
           </div>
         </Link>
 
+        {classes.length > 1 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra per corso">
+            {[{ classId: null as number | null, name: "Tutti" }, ...classes].map((c) => (
+              <Button
+                key={c.classId ?? "tutti"}
+                size="sm"
+                variant={classId === c.classId ? "secondary" : "outline"}
+                aria-pressed={classId === c.classId}
+                onClick={() => setClassId(c.classId)}
+              >
+                {c.name}
+              </Button>
+            ))}
+          </div>
+        )}
+
         {isLoading ? (
           <div className="grid gap-6 md:grid-cols-2">
             <Skeleton className="h-48 w-full" />
             <Skeleton className="h-48 w-full" />
           </div>
-        ) : materials?.length === 0 ? (
+        ) : shown.length === 0 ? (
            <div className="text-center p-12 border rounded-lg bg-card border-dashed">
             <BookOpen className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
             <h3 className="text-lg font-medium">Nessun materiale disponibile</h3>
@@ -71,7 +93,7 @@ export default function StudioDashboard() {
           </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-2">
-            {materials?.map(material => (
+            {shown.map(material => (
               <Card key={material.id} className="flex flex-col overflow-hidden hover:shadow-md transition-shadow border-secondary/15">
                 <CardHeader className="relative bg-secondary/5 pb-4 border-b border-secondary/10">
                   <div className="absolute left-0 top-0 h-full w-1 bg-secondary/40" />

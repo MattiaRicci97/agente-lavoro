@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { customFetch } from "@sillabo/api-client-react";
 import { StudentLayout } from "@/components/StudentLayout";
+import { MyClassesCard } from "@/components/MyClassesCard";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,6 +110,8 @@ export default function StudioProfilo() {
             </Card>
           </form>
         )}
+
+        <MyClassesCard />
       </div>
     </StudentLayout>
   );

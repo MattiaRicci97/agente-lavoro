@@ -175,7 +175,8 @@ router.get("/institutions/:id/dashboard", requireTeacher, async (req, res): Prom
       institutionId: institution.id,
       institutionName: institution.name,
       classesCount: classes.length,
-      studentsCount: students.length,
+      // Persone, non iscrizioni: chi segue tre corsi e' uno.
+      studentsCount: new Set(students.map((s) => s.authUserId ?? `riga-${s.id}`)).size,
       materialsCount: materials.length,
       averageQuizScorePercent,
       averageOralGrade,

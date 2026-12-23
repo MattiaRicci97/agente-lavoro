@@ -22,6 +22,8 @@ const CreateSchema = z.object({
   gradeLevel: z.string().trim().max(100).optional().default(""),
   assignmentPrompt: z.string().trim().max(2000).optional(),
   materialId: z.number().int().positive().nullable().optional(),
+  /** Il corso a cui consegnare: serve a chi ne segue piu' di uno. */
+  classId: z.number().int().positive().nullable().optional(),
 });
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // limite prudente per la visione
@@ -54,16 +56,25 @@ router.post("/photo-corrections", requireAuth, async (req, res): Promise<void> =
     res.status(400).json({ error: "La foto non è valida: caricala di nuovo." });
     return;
   }
-  if (materialId && !(await findApprovedStudentForMaterial(req.authUserId!, materialId))) {
+  const viaMaterial = materialId ? await findApprovedStudentForMaterial(req.authUserId!, materialId) : null;
+  if (materialId && !viaMaterial) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
 
-  // Nome e classe dello studente dalla sua iscrizione (fallback: nome dal profilo).
-  const [membership] = await db
+  // In quale corso finisce la foto: quello scelto, quello del materiale, o
+  // l'unico che ha. Con piu' corsi non si tira a indovinare: la vedrebbe il
+  // docente sbagliato.
+  const memberships = await db
     .select({ name: studentsTable.name, classId: studentsTable.classId })
     .from(studentsTable)
     .where(eq(studentsTable.authUserId, req.authUserId!));
+  const chosen = parsed.data.classId ?? viaMaterial?.classId ?? null;
+  const membership = chosen !== null ? memberships.find((m) => m.classId === chosen) : memberships.length === 1 ? memberships[0] : undefined;
+  if (!membership && (chosen !== null || memberships.length > 1)) {
+    res.status(400).json({ error: "Scegli il corso a cui consegnare il compito." });
+    return;
+  }
   const studentName = membership?.name ?? req.authUser!.name;
 
   let imageBase64: string;

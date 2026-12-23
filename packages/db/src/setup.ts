@@ -388,6 +388,7 @@ async function main() {
       ["invalsi_attempts_student_idx", "invalsi_attempts (student_id)"],
       ["guided_activity_sessions_student_idx", "guided_activity_sessions (student_id)"],
       ["students_class_idx", "students (class_id)"],
+      ["students_auth_user_idx", "students (auth_user_id)"],
       ["material_classes_class_idx", "material_classes (class_id)"],
       ["materials_teacher_idx", "materials (teacher_id)"],
       ["questions_material_idx", "questions (material_id)"],
@@ -499,7 +500,7 @@ async function main() {
               JOIN public.class_teachers ct
                 ON ct.class_id = COALESCE(
                   work.class_id,
-                  (SELECT s.class_id FROM public.students s WHERE s.auth_user_id = work.auth_user_id LIMIT 1)
+                  (SELECT s.class_id FROM public.students s WHERE s.auth_user_id = work.auth_user_id ORDER BY s.id LIMIT 1)
                 )
               JOIN public.teachers t ON t.id = ct.teacher_id
               WHERE t.auth_user_id = uid

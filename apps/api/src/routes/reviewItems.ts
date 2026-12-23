@@ -17,14 +17,15 @@ import { teacherCanManageMaterial } from "../lib/materialAccess";
  * studente, nella classe a cui il materiale e' assegnato, oppure un docente
  * che gestisce il materiale.
  */
-async function canSeeReviewItems(authUserId: string, materialId: number, studentName: string): Promise<boolean> {
+async function reviewOwner(authUserId: string, materialId: number, studentName: string): Promise<string | null> {
   const student = await findApprovedStudentForMaterial(authUserId, materialId);
-  if (student && student.name === studentName) return true;
+  // Lo studente legge i propri, con il nome che ha in quella classe.
+  if (student) return student.name;
   const [teacher] = await db
     .select({ id: teachersTable.id })
     .from(teachersTable)
     .where(eq(teachersTable.authUserId, authUserId));
-  return !!teacher && (await teacherCanManageMaterial(teacher.id, materialId));
+  return teacher && (await teacherCanManageMaterial(teacher.id, materialId)) ? studentName : null;
 }
 
 const router: IRouter = Router();
@@ -36,7 +37,8 @@ router.get("/materials/:id/review-items/:studentName", requireAuth, async (req, 
     return;
   }
 
-  if (!(await canSeeReviewItems(req.authUserId!, params.data.id, params.data.studentName))) {
+  const owner = await reviewOwner(req.authUserId!, params.data.id, params.data.studentName);
+  if (owner === null) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
@@ -47,7 +49,7 @@ router.get("/materials/:id/review-items/:studentName", requireAuth, async (req, 
     .where(
       and(
         eq(reviewItemsTable.materialId, params.data.id),
-        eq(reviewItemsTable.studentName, params.data.studentName),
+        eq(reviewItemsTable.studentName, owner),
       ),
     )
     .orderBy(asc(reviewItemsTable.dueDate));

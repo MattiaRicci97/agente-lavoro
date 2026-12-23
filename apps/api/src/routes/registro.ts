@@ -127,10 +127,13 @@ export async function signedEntriesByStudent(
 
   /** A chi appartiene una prova: prima l'utente, poi il nome dentro la classe. */
   const byUser = new Map(roster.filter((s) => s.authUserId).map((s) => [s.authUserId!, s.id]));
+  const byUserAndClass = new Map(roster.filter((s) => s.authUserId).map((s) => [`${s.classId}|${s.authUserId}`, s.id]));
   const byNameAndClass = new Map(roster.map((s) => [`${s.classId}|${s.name}`, s.id]));
   const owner = (authUserId: string | null, name: string, classId: number | null): number | null => {
     if (authUserId) {
-      const byId = byUser.get(authUserId);
+      // Chi segue piu' corsi ha voti in ciascuno: qui entrano solo quelli presi
+      // in questa classe. Senza classe (prove vecchie) vale la persona.
+      const byId = classId !== null ? byUserAndClass.get(`${classId}|${authUserId}`) : byUser.get(authUserId);
       if (byId !== undefined) return byId;
     }
     return byNameAndClass.get(`${classId}|${name}`) ?? null;

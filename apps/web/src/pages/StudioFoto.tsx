@@ -4,6 +4,7 @@ import { takeNativePhoto } from "@/lib/camera";
 import { DiagnosisSummary } from "@/components/DiagnosisSummary";
 import type { StudentDiagnosisRow } from "@/lib/diagnosis";
 import { useState, useRef } from "react";
+import { useMyClasses } from "@/lib/myClasses";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useListMaterials, customFetch } from "@sillabo/api-client-react";
@@ -63,6 +64,8 @@ export default function StudioFoto() {
   const [subject, setSubject] = useState("");
   const [gradeLevel, setGradeLevel] = useState("");
   const [materialId, setMaterialId] = useState<number | null>(null);
+  const classes = useMyClasses();
+  const [classId, setClassId] = useState<number | null>(null);
   const [assignmentPrompt, setAssignmentPrompt] = useState("");
   const [preparing, setPreparing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -116,6 +119,8 @@ export default function StudioFoto() {
       setMaterialId(m.id);
       setSubject(m.subject);
       setGradeLevel(m.gradeLevel);
+      const mine = classes.filter((c) => m.classIds?.includes(c.classId));
+      if (mine.length && !mine.some((c) => c.classId === classId)) setClassId(mine[0].classId);
     }
   }
 
@@ -126,6 +131,10 @@ export default function StudioFoto() {
     }
     if (!subject.trim()) {
       toast({ title: "Manca la materia", description: "Indica la materia del compito.", variant: "destructive" });
+      return;
+    }
+    if (classes.length > 1 && classId === null) {
+      toast({ title: "Manca il corso", description: "Scegli a quale corso consegnare il compito.", variant: "destructive" });
       return;
     }
     setSubmitting(true);
@@ -143,6 +152,7 @@ export default function StudioFoto() {
           gradeLevel: gradeLevel.trim(),
           assignmentPrompt: assignmentPrompt.trim() || undefined,
           materialId,
+          classId,
         }),
       });
       setResult(data);
@@ -350,6 +360,25 @@ export default function StudioFoto() {
                   {materials.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.title} — {m.subject}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {classes.length > 1 && (
+              <div className="space-y-2">
+                <Label htmlFor="course">A quale corso lo consegni? *</Label>
+                <select
+                  id="course"
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+                  value={classId ?? ""}
+                  onChange={(e) => setClassId(e.target.value ? Number(e.target.value) : null)}
+                >
+                  <option value="">Scegli il corso</option>
+                  {classes.map((c) => (
+                    <option key={c.classId} value={c.classId}>
+                      {c.name} — {c.teacherName}
                     </option>
                   ))}
                 </select>

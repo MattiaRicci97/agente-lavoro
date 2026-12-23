@@ -232,13 +232,6 @@ describe.skipIf(!DB_URL)("Isolamento fra scuole, classi e studenti", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("chi e' gia' in una classe non puo' essere approvato in un'altra: il docente lo legge chiaro", async () => {
-    const req = await id(sql`INSERT INTO class_join_requests (class_id, auth_user_id, student_name) VALUES (${b.cls}, ${`acc-Anna-${run}`}, 'Anna Test') RETURNING id`);
-    const res = await h.api(`/join-requests/${req}/approve`, { method: "POST", token: b.token, json: {} });
-    expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: string }).error).toContain("un'altra classe");
-  });
-
   it("correggere un giudizio gia' approvato lo riporta in bozza", async () => {
     const scr = await id(sql`INSERT INTO scrutini (class_id, label) VALUES (${a.cls}, 'Primo') RETURNING id`);
     const annaId = await id(sql`SELECT id FROM students WHERE auth_user_id = ${`acc-Anna-${run}`}`);

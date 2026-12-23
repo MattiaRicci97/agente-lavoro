@@ -73,7 +73,11 @@ router.get("/materials/:id/participation", requireTeacher, async (req, res): Pro
   for (const exam of exams) {
     // Una verifica di riscontro riguarda solo chi ha ricevuto quel recupero.
     const recipients = exam.recoverySetId !== null ? new Set(await recoveryRecipientIds(exam.recoverySetId)) : null;
-    const expected = recipients ? students.filter((s) => recipients.has(s.id)) : students;
+    const seen = new Set<string>();
+    // Chi ha lo stesso materiale in due corsi consegna una volta sola.
+    const expected = (recipients ? students.filter((s) => recipients.has(s.id)) : students).filter(
+      (s) => !s.authUserId || (!seen.has(s.authUserId) && !!seen.add(s.authUserId)),
+    );
     const done = new Set(submissions.filter((s) => s.examId === exam.id).map((s) => s.authUserId));
     // Chi non ha ancora un account non puo' consegnare: non e' "mancante", e' "non iscritto".
     const missing = expected.filter((s) => s.authUserId && !done.has(s.authUserId));

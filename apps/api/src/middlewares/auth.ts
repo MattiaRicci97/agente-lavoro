@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, and, asc, inArray } from "drizzle-orm";
 import { db, teachersTable, studentsTable, materialClassesTable, type Teacher } from "@sillabo/db";
 import { supabaseAnon } from "../lib/supabase";
 
@@ -148,7 +148,9 @@ export async function findApprovedStudentForMaterial(
   const [student] = await db
     .select()
     .from(studentsTable)
-    .where(and(eq(studentsTable.authUserId, authUserId), inArray(studentsTable.classId, classIds)));
+    .where(and(eq(studentsTable.authUserId, authUserId), inArray(studentsTable.classId, classIds)))
+    // Se il materiale e' in due dei suoi corsi, vale sempre lo stesso.
+    .orderBy(asc(studentsTable.id));
 
   return student ? { id: student.id, name: student.name, classId: student.classId } : null;
 }
