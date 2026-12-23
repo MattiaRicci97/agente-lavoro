@@ -74,12 +74,34 @@ router.get("/me/classes", requireAuth, async (req, res): Promise<void> => {
       name: classesTable.name,
       gradeLevel: classesTable.gradeLevel,
       teacherName: classesTable.teacherName,
+      // Se i docenti di questo corso vedono la segnalazione.
+      besDsaShared: studentsTable.besDsa,
     })
     .from(studentsTable)
     .innerJoin(classesTable, eq(classesTable.id, studentsTable.classId))
     .where(eq(studentsTable.authUserId, req.authUserId!))
     .orderBy(asc(classesTable.name));
   res.json({ classes: rows });
+});
+
+/** Lo studente decide se i docenti di un corso vedono la sua segnalazione BES/DSA. */
+router.patch("/me/classes/:classId", requireAuth, async (req, res): Promise<void> => {
+  const classId = Number(req.params.classId);
+  const share = (req.body as { besDsaShared?: unknown } | undefined)?.besDsaShared;
+  if (!Number.isInteger(classId) || typeof share !== "boolean") {
+    res.status(400).json({ error: "Richiesta non valida" });
+    return;
+  }
+  const [row] = await db
+    .update(studentsTable)
+    .set({ besDsa: share })
+    .where(and(eq(studentsTable.classId, classId), eq(studentsTable.authUserId, req.authUserId!)))
+    .returning({ classId: studentsTable.classId, besDsaShared: studentsTable.besDsa });
+  if (!row) {
+    res.status(404).json({ error: "Corso non trovato" });
+    return;
+  }
+  res.json(row);
 });
 
 router.get("/me", requireAuth, async (req, res): Promise<void> => {
@@ -272,8 +294,9 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     .where(and(eq(studentsTable.classId, cls.id), eq(studentsTable.authUserId, joinRequest.authUserId)));
 
   if (!student) {
-    // Chi segue gia' altri corsi entra con lo stesso nome e le stesse
-    // esigenze; quello che ha svolto finora resta al corso in cui era.
+    // Chi segue gia' altri corsi entra con lo stesso nome; quello che
+    // ha svolto finora resta al corso in cui era. La segnalazione BES/DSA non
+    // si trasferisce: decide lo studente, corso per corso, se comunicarla.
     const elsewhere = await db
       .select()
       .from(studentsTable)
@@ -299,7 +322,7 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     if (preloaded) {
       [student] = await db
         .update(studentsTable)
-        .set({ authUserId: joinRequest.authUserId, ...(known ? { besDsa: known.besDsa || preloaded.besDsa } : {}) })
+        .set({ authUserId: joinRequest.authUserId })
         .where(eq(studentsTable.id, preloaded.id))
         .returning();
     } else {
@@ -309,7 +332,6 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
           classId: cls.id,
           authUserId: joinRequest.authUserId,
           name: known?.name ?? joinRequest.studentName,
-          besDsa: known?.besDsa ?? false,
         })
         .returning();
     }

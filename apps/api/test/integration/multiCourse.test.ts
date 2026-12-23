@@ -68,12 +68,49 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
     expect((await join(eco, "Anna Neri")).status).toBe(200);
     // Una prova vecchia, senza classe: apparteneva al primo corso.
     await signedOral(eco, 21, null);
-    await db.execute(sql`UPDATE students SET bes_dsa = true WHERE auth_user_id = ${uid}`);
     expect((await join(dir, "anna n.")).status).toBe(200);
     const { classes } = await get<{ classes: Array<{ name: string }> }>(`/me/classes`, anna);
     expect(classes.map((c) => c.name)).toEqual(["Diritto", "Economia"]);
-    const { rows } = await db.execute(sql`SELECT name, bes_dsa FROM students WHERE auth_user_id = ${uid}`);
-    expect(rows).toEqual([{ name: "Anna Neri", bes_dsa: true }, { name: "Anna Neri", bes_dsa: true }]);
+    const { rows } = await db.execute(sql`SELECT name FROM students WHERE auth_user_id = ${uid}`);
+    expect(rows).toEqual([{ name: "Anna Neri" }, { name: "Anna Neri" }]);
+  });
+
+  it("la segnalazione BES/DSA la comunica lo studente, un corso alla volta", async () => {
+    const seenBy = async (c: Course) => (await get<Array<{ besDsa: boolean }>>(`/classes/${c.cls}/students`, c.token)).map((s) => s.besDsa);
+    const patch = (path: string, json: unknown, token = anna) => h.api(path, { method: "PATCH", token, json });
+
+    // Dichiararla da' gli aiuti a chi studia, ma non avvisa nessuno.
+    expect((await patch(`/students/me`, { name: "Anna Neri", besDsa: true })).status).toBe(200);
+    expect(await seenBy(eco)).toEqual([false]);
+    expect(await seenBy(dir)).toEqual([false]);
+
+    expect((await patch(`/me/classes/${eco.cls}`, { besDsaShared: true })).status).toBe(200);
+    expect(await seenBy(eco)).toEqual([true]);
+    expect(await seenBy(dir)).toEqual([false]);
+
+    // Entrare in un altro corso non la porta con se', e salvare il nome non la tocca.
+    const terzo = await course("Statistica");
+    expect((await join(terzo, "Anna Neri")).status).toBe(200);
+    expect(await seenBy(terzo)).toEqual([false]);
+    await db.execute(sql`DELETE FROM classes WHERE id = ${terzo.cls}`);
+    await db.execute(sql`DELETE FROM materials WHERE id = ${terzo.material}`);
+    await db.execute(sql`DELETE FROM teachers WHERE id = ${terzo.teacher}`);
+    expect((await patch(`/students/me`, { name: "Anna Neri", besDsa: true })).status).toBe(200);
+    expect(await seenBy(eco)).toEqual([true]);
+
+    // Solo sui propri corsi; e toglierla dal profilo la ritira ovunque.
+    const altro = h.tokenFor({ id: `mc-altro-${run}`, email: "altro@t.it", role: "studente", name: "Altro" });
+    expect((await patch(`/me/classes/${eco.cls}`, { besDsaShared: false }, altro)).status).toBe(404);
+    expect(await seenBy(eco)).toEqual([true]);
+    expect((await patch(`/students/me`, { besDsa: false })).status).toBe(200);
+    expect(await seenBy(eco)).toEqual([false]);
+  });
+
+  it("salvare il profilo non cancella la segnalazione inserita dal docente", async () => {
+    await db.execute(sql`UPDATE students SET bes_dsa = true WHERE auth_user_id = ${uid} AND class_id = ${dir.cls}`);
+    expect((await h.api(`/students/me`, { method: "PATCH", token: anna, json: { name: "Anna Neri", besDsa: false } })).status).toBe(200);
+    const { rows } = await db.execute(sql`SELECT bes_dsa FROM students WHERE auth_user_id = ${uid} AND class_id = ${dir.cls}`);
+    expect(rows).toEqual([{ bes_dsa: true }]);
   });
 
   it("non entra due volte nello stesso corso", async () => {

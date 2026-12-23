@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "@sillabo/api-client-react";
 import { StudentLayout } from "@/components/StudentLayout";
 import { MyClassesCard } from "@/components/MyClassesCard";
+import { MY_CLASSES_KEY } from "@/lib/myClasses";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ interface StudentProfile {
 
 export default function StudioProfilo() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const { data: profile, isLoading, refetch } = useQuery({
     queryKey: ["studentProfile"],
@@ -45,6 +47,7 @@ export default function StudioProfilo() {
     onSuccess: () => {
       toast({ title: "Profilo salvato", description: "Le tue informazioni sono state aggiornate." });
       refetch();
+      queryClient.invalidateQueries({ queryKey: MY_CLASSES_KEY });
     },
     onError: (err: any) => {
       toast({
@@ -88,7 +91,8 @@ export default function StudioProfilo() {
                     <span>
                       <span className="font-medium">Ho una certificazione BES/DSA</span>
                       <span className="block text-sm text-muted-foreground">
-                        Attiva i materiali semplificati e gli strumenti compensativi dove disponibili.
+                        Attiva per te i materiali semplificati e gli strumenti compensativi dove disponibili. I docenti non
+                        vengono avvisati: scegli tu qui sotto a chi dirlo.
                       </span>
                     </span>
                   </label>
@@ -111,7 +115,7 @@ export default function StudioProfilo() {
           </form>
         )}
 
-        <MyClassesCard />
+        <MyClassesCard certified={!!profile?.besDsa} />
       </div>
     </StudentLayout>
   );

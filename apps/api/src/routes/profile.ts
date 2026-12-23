@@ -99,10 +99,12 @@ router.patch("/students/me", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
-  // Rispecchia nome/BES-DSA su tutte le iscrizioni dello studente (per il registro docente).
+  // Il nome vale in tutti i corsi. La certificazione no: attivarla da' gli aiuti
+  // allo studente ma non avvisa nessun docente, a quello pensa lui corso per
+  // corso (PATCH /me/classes/:classId). Se la toglie, si ritira ovunque.
   const rowUpdate: Record<string, unknown> = {};
   if (name !== undefined) rowUpdate.name = name;
-  if (besDsa !== undefined) rowUpdate.besDsa = besDsa;
+  if (besDsa === false && req.authUser!.besDsa) rowUpdate.besDsa = false;
   if (Object.keys(rowUpdate).length > 0) {
     const before = await db.select().from(studentsTable).where(eq(studentsTable.authUserId, req.authUserId!));
     await db.update(studentsTable).set(rowUpdate).where(eq(studentsTable.authUserId, req.authUserId!));

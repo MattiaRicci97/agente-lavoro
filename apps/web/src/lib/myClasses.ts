@@ -6,6 +6,8 @@ export interface MyClass {
   name: string;
   gradeLevel: string;
   teacherName: string;
+  /** I docenti di questo corso vedono la segnalazione BES/DSA. */
+  besDsaShared: boolean;
 }
 
 export const MY_CLASSES_KEY = ["myClasses"];

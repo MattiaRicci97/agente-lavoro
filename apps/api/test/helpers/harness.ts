@@ -15,6 +15,8 @@ export interface FakeUser {
   email: string;
   role: "docente" | "studente";
   name: string;
+  /** Lo studente ha dichiarato una certificazione nel proprio profilo. */
+  besDsa?: boolean;
 }
 
 export interface Harness {
@@ -39,14 +41,22 @@ export async function startHarness(): Promise<Harness> {
 
   const users = new Map<string, FakeUser>();
 
-  const gotrue = http.createServer((req, res) => {
-    if (req.method === "GET" && req.url?.startsWith("/auth/v1/user")) {
+  const gotrue = http.createServer(async (req, res) => {
+    if (["GET", "PUT"].includes(req.method!) && req.url?.startsWith("/auth/v1/user")) {
       const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
       const user = users.get(token);
       if (!user) {
         res.writeHead(401, { "content-type": "application/json" });
         res.end(JSON.stringify({ message: "invalid token", code: 401 }));
         return;
+      }
+      if (req.method === "PUT") {
+        // Aggiornamento del profilo: come Supabase, unisce i metadati.
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const { data } = JSON.parse(body) as { data: { full_name?: string; bes_dsa?: boolean } };
+        if (data.full_name !== undefined) user.name = data.full_name;
+        if (data.bes_dsa !== undefined) user.besDsa = data.bes_dsa;
       }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -55,7 +65,7 @@ export async function startHarness(): Promise<Harness> {
           aud: "authenticated",
           email: user.email,
           app_metadata: {},
-          user_metadata: { role: user.role, full_name: user.name },
+          user_metadata: { role: user.role, full_name: user.name, bes_dsa: user.besDsa === true },
           created_at: new Date().toISOString(),
         }),
       );

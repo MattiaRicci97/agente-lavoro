@@ -126,7 +126,7 @@ const dir = await course("universita", "Diritto", eco.inst);
 const sta = await course("universita", "Statistica", eco.inst);
 teachers.push(eco.teacher, dir.teacher, sta.teacher);
 insts.push(eco.inst);
-const anna = student("anna");
+const anna: FakeUser = { ...student("anna"), besDsa: true };
 const a = await openAs(anna);
 const te = await openAs(eco.user);
 const td = await openAs(dir.user);
@@ -186,6 +186,16 @@ await step("Lo studente vede entrambi i corsi e li filtra", async () => {
   await a.page.getByText("Dispensa di Diritto").waitFor({ state: "detached" });
   await a.page.getByText("Dispensa di Economia").waitFor();
   await a.page.screenshot({ path: path.join(OUT, "corsi-studio.png"), fullPage: true });
+}, a.page);
+await step("Lo studente comunica la segnalazione BES/DSA a un solo corso", async () => {
+  await a.page.goto(`${base}/studio/profilo`);
+  await a.page.getByRole("switch", { name: /Economia/ }).click();
+  await a.page.getByText("Ora i docenti di Economia lo sanno").first().waitFor();
+  await a.page.screenshot({ path: path.join(OUT, "bes-per-corso.png"), fullPage: true });
+  for (const [c, expected] of [[eco, true], [dir, false]] as const) {
+    const list = (await (await h.api(`/classes/${c.cls.id}/students`, { token: c.token })).json()) as Array<{ besDsa: boolean }>;
+    if (list[0]?.besDsa !== expected) problem(`${c.name}: il docente vede la segnalazione = ${list[0]?.besDsa}, atteso ${expected}`);
+  }
 }, a.page);
 await step("La foto di un compito chiede a quale corso consegnare", async () => {
   await a.page.goto(`${base}/studio/foto`);
