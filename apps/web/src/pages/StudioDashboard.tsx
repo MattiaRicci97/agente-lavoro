@@ -49,7 +49,7 @@ export default function StudioDashboard() {
         <StudentNotices />
         <MyMastery />
 
-        <Link href="/studio/foto">
+        <Link href="/studio/foto" className="block">
           <div className="group hover-elevate flex cursor-pointer items-center gap-4 rounded-2xl border border-secondary/20 bg-gradient-to-r from-secondary/10 to-secondary/5 p-5">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-secondary/15 text-secondary">
               <ScanLine className="h-6 w-6" />
@@ -109,7 +109,7 @@ export default function StudioDashboard() {
                 <CardContent className="p-6 flex-1 flex flex-col justify-end space-y-4">
                   <div className="flex items-center text-sm text-muted-foreground">
                     <BrainCircuit className="w-4 h-4 mr-2" />
-                    {material.questionCount} domande disponibili
+                    {material.questionCount} {material.questionCount === 1 ? "domanda disponibile" : "domande disponibili"}
                   </div>
                   
                   <div className="grid grid-cols-3 gap-2 pt-4">
