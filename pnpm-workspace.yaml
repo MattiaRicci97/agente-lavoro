@@ -2,14 +2,16 @@ packages:
   - apps/*
   - packages/*
 
+autoInstallPeers: false
+
 catalog:
+  '@supabase/supabase-js': ^2.110.0
   '@tailwindcss/vite': ^4.1.14
   '@tanstack/react-query': ^5.90.21
   '@types/node': ^22.10.0
   '@types/react': ^19.2.0
   '@types/react-dom': ^19.2.0
   '@vitejs/plugin-react': ^5.0.4
-  '@supabase/supabase-js': ^2.110.0
   class-variance-authority: ^0.7.1
   clsx: ^2.1.1
   drizzle-orm: ^0.45.2
@@ -23,8 +25,6 @@ catalog:
   vite: ^7.3.2
   wouter: ^3.3.5
   zod: ^3.25.76
-
-autoInstallPeers: false
 
 onlyBuiltDependencies:
   - '@swc/core'
