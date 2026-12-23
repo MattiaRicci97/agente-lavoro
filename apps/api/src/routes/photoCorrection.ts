@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, studentsTable, photoCorrectionsTable } from "@sillabo/db";
+import { db, materialClassesTable, studentsTable, photoCorrectionsTable } from "@sillabo/db";
 import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
 import { downloadObject, isOwnUpload } from "../lib/storage";
 import { correctPhotoHomework, type ImageMediaType } from "../lib/ai";
@@ -74,6 +74,19 @@ router.post("/photo-corrections", requireAuth, async (req, res): Promise<void> =
   if (!membership && (chosen !== null || memberships.length > 1)) {
     res.status(400).json({ error: "Scegli il corso a cui consegnare il compito." });
     return;
+  }
+  // Il materiale guida la correzione: dev'essere uno di quelli del corso scelto.
+  if (materialId && membership) {
+    const [link] = await db
+      .select({ classId: materialClassesTable.classId })
+      .from(materialClassesTable)
+      .where(and(eq(materialClassesTable.materialId, materialId), eq(materialClassesTable.classId, membership.classId)));
+    if (!link) {
+      res.status(400).json({
+        error: "Questo materiale non fa parte del corso scelto. Cambia corso, oppure consegna senza collegare un materiale.",
+      });
+      return;
+    }
   }
   const studentName = membership?.name ?? req.authUser!.name;
 

@@ -126,6 +126,24 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
     expect(((await alien.json()) as { error: string }).error).toContain("Scegli il corso");
   });
 
+  it("il materiale collegato alla foto dev'essere del corso scelto", async () => {
+    const send = async (materialId: number, classId: number) => {
+      const res = await h.api(`/photo-corrections`, { method: "POST", token: anna, json: {
+        imageObjectPath: `/objects/uploads/${uid}/3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b/f.jpg`, fileName: "f.jpg", subject: "Altro", materialId, classId,
+      } });
+      return { status: res.status, error: ((await res.json()) as { error: string }).error };
+    };
+    const mismatch = await send(eco.material, dir.cls);
+    expect(mismatch.status).toBe(400);
+    expect(mismatch.error).toContain("non fa parte del corso scelto");
+    // Qui la foto non esiste davvero: ci si ferma dopo, quando si prova a leggerla.
+    expect((await send(eco.material, eco.cls)).error).toContain("Impossibile leggere la foto");
+    // Un materiale dato a due corsi si puo' consegnare a entrambi.
+    await db.execute(sql`INSERT INTO material_classes (material_id, class_id) VALUES (${eco.material}, ${dir.cls})`);
+    expect((await send(eco.material, dir.cls)).error).toContain("Impossibile leggere la foto");
+    expect((await send(eco.material, eco.cls)).error).toContain("Impossibile leggere la foto");
+  });
+
   it("l'istituto conta persone, non iscrizioni", async () => {
     const dash = await get<{ studentsCount: number }>(`/institutions/${institution}/dashboard`, eco.token);
     expect(dash.studentsCount).toBe(1);

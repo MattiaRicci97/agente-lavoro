@@ -191,6 +191,28 @@ await step("La foto di un compito chiede a quale corso consegnare", async () => 
   await a.page.goto(`${base}/studio/foto`);
   await a.page.getByLabel(/A quale corso/).selectOption({ label: "Diritto — Docente Diritto" });
 }, a.page);
+await step("Il materiale collegato alla foto decide i corsi proponibili", async () => {
+  const shared = await id(sql`INSERT INTO materials (teacher_id, title, subject, grade_level, content)
+    VALUES (${eco.teacher}, 'Appunti comuni', 'Economia', '2° anno', 'Il contratto e il mercato.') RETURNING id`);
+  await db.execute(sql`INSERT INTO material_classes (material_id, class_id) VALUES (${shared}, ${eco.cls.id}), (${shared}, ${dir.cls.id})`);
+  await a.page.goto(`${base}/studio/foto`);
+  const course = a.page.getByLabel(/A quale corso/);
+  const material = a.page.locator("select").filter({ hasText: "Appunti comuni" });
+  const check = async (what: string, chosen: string, offered: number[]) => {
+    const value = await course.inputValue();
+    if (value !== chosen) problem(`${what}: corso scelto "${value}", atteso "${chosen}"`);
+    const values: string[] = await course.locator("option").evaluateAll((o: any[]) => o.map((x) => x.value).filter(Boolean));
+    if (values.sort().join() !== offered.map(String).sort().join()) problem(`${what}: corsi proposti ${values}, attesi ${offered}`);
+  };
+  await course.waitFor();
+  await check("nessun materiale", "", [eco.cls.id, dir.cls.id, sta.cls.id]);
+  await material.selectOption(String(eco.material));
+  await check("materiale di un corso", String(eco.cls.id), [eco.cls.id]);
+  await material.selectOption(String(shared));
+  await check("materiale di due corsi", "", [eco.cls.id, dir.cls.id]);
+  await course.selectOption(String(dir.cls.id));
+  await check("corso scelto a mano", String(dir.cls.id), [eco.cls.id, dir.cls.id]);
+}, a.page);
 await step("Lo studente svolge un quiz e riceve la correzione", async () => {
   await a.page.goto(`${base}/studio/material/${eco.material}/quiz`);
   await a.page.getByRole("button", { name: "Inizia Esercitazione" }).click();

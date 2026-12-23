@@ -65,7 +65,15 @@ export default function StudioFoto() {
   const [gradeLevel, setGradeLevel] = useState("");
   const [materialId, setMaterialId] = useState<number | null>(null);
   const classes = useMyClasses();
-  const [classId, setClassId] = useState<number | null>(null);
+  const [pickedClassId, setPickedClassId] = useState<number | null>(null);
+  // Collegando un materiale si puo' consegnare solo ai corsi che lo usano. Se e'
+  // uno solo e' gia' scelto; se sono di piu' decide lo studente.
+  const material = materials?.find((m) => m.id === materialId);
+  const courses = material ? classes.filter((c) => material.classIds?.includes(c.classId)) : classes;
+  const classId =
+    material && courses.length === 1
+      ? courses[0].classId
+      : (courses.find((c) => c.classId === pickedClassId)?.classId ?? null);
   const [assignmentPrompt, setAssignmentPrompt] = useState("");
   const [preparing, setPreparing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -119,8 +127,6 @@ export default function StudioFoto() {
       setMaterialId(m.id);
       setSubject(m.subject);
       setGradeLevel(m.gradeLevel);
-      const mine = classes.filter((c) => m.classIds?.includes(c.classId));
-      if (mine.length && !mine.some((c) => c.classId === classId)) setClassId(mine[0].classId);
     }
   }
 
@@ -373,15 +379,18 @@ export default function StudioFoto() {
                   id="course"
                   className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
                   value={classId ?? ""}
-                  onChange={(e) => setClassId(e.target.value ? Number(e.target.value) : null)}
+                  onChange={(e) => setPickedClassId(e.target.value ? Number(e.target.value) : null)}
                 >
                   <option value="">Scegli il corso</option>
-                  {classes.map((c) => (
+                  {courses.map((c) => (
                     <option key={c.classId} value={c.classId}>
                       {c.name} — {c.teacherName}
                     </option>
                   ))}
                 </select>
+                {courses.length < classes.length && (
+                  <p className="text-xs text-muted-foreground">Qui trovi solo i corsi che usano il materiale collegato.</p>
+                )}
               </div>
             )}
 
