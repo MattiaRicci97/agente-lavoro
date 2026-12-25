@@ -153,7 +153,8 @@ describe.skipIf(!DB_URL)("Prove senza corso", () => {
         VALUES ('scritto', ${rows[3][1]}, ${s.uid}, 'Es. 1', 'errato') RETURNING id`);
 
       const counted = await anchor(false);
-      expect(counted.map((x) => x.assegnabili).every((x) => x >= 1)).toBe(true);
+      const works = counted.filter((x) => x.voce !== "Ripassi");
+      expect(works.map((x) => x.assegnabili >= 1)).toEqual([true, true, true, true, true]);
       expect(counted.every((x) => x.scritte === 0)).toBe(true);
       for (const [table, row] of rows) expect(await classOf(table, row), table).toBeNull();
 

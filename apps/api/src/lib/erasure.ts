@@ -63,14 +63,15 @@ async function uploadsOf(authUserId: string): Promise<string[]> {
   return names(db, sql`SELECT name FROM storage.objects WHERE bucket_id = 'materials' AND starts_with(name, ${`uploads/${authUserId}/`})`);
 }
 
-/** Le voci di ripasso ricordano solo il nome: con un omonimo nel corso non si toccano. */
-async function deleteByName(tx: Tx, classId: number, studentId: number, name: string): Promise<void> {
+/** I ripassi della persona, e le righe piu' vecchie che ricordano solo il nome: con un omonimo nel corso queste non si toccano. */
+async function deleteReviewsAndNamed(tx: Tx, classId: number, studentId: number, name: string): Promise<void> {
+  await tx.execute(sql`DELETE FROM review_items WHERE student_id = ${studentId}`);
   const [twin] = (await tx.execute(
     sql`SELECT id FROM students WHERE class_id = ${classId} AND id <> ${studentId} AND name = ${name} LIMIT 1`,
   )).rows;
   if (twin) return;
   const materials = sql`(SELECT material_id FROM material_classes WHERE class_id = ${classId})`;
-  await tx.execute(sql`DELETE FROM review_items WHERE student_name = ${name} AND material_id IN ${materials}`);
+  await tx.execute(sql`DELETE FROM review_items WHERE student_id IS NULL AND student_name = ${name} AND material_id IN ${materials}`);
   await tx.execute(sql`UPDATE written_exams SET student_name = NULL, student_answer = NULL, grade = NULL, feedback = NULL
     WHERE student_name = ${name} AND material_id IN ${materials}`);
 }
@@ -114,7 +115,7 @@ export async function removeStudentFromClass(
           AND post_id IN (SELECT id FROM class_posts WHERE class_id = ${classId})`);
       }
     }
-    await deleteByName(tx, classId, studentId, name);
+    await deleteReviewsAndNamed(tx, classId, studentId, name);
     await tx.delete(classJoinRequestsTable).where(eq(classJoinRequestsTable.studentId, studentId));
     // Il resto (padronanza, recuperi, osservazioni, scrutinio...) segue questa riga.
     await tx.delete(studentsTable).where(eq(studentsTable.id, studentId));
@@ -202,7 +203,7 @@ export async function deleteAccount(user: { authUserId: string; accessToken: str
   let kept: string[] = [];
   const eraseRows = async (tx: Tx) => {
     const enrolments = await tx.select().from(studentsTable).where(eq(studentsTable.authUserId, authUserId));
-    for (const s of enrolments) await deleteByName(tx, s.classId, s.id, s.name);
+    for (const s of enrolments) await deleteReviewsAndNamed(tx, s.classId, s.id, s.name);
     for (const table of [
       "quiz_attempts",
       "oral_sessions",

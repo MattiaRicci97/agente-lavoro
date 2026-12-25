@@ -1,15 +1,19 @@
 /**
- * Una tantum: ridare un corso alle prove salvate senza.
+ * Una tantum: ridare un corso alle prove salvate senza, e uno studente ai
+ * ripassi che ricordano solo un nome.
  *
  *   pnpm db:ancora-prove              conta soltanto, non scrive nulla
  *   pnpm db:ancora-prove --applica    scrive, in un'unica transazione
  *
  * Il setup non lo chiama. Si puo' rilanciare: guarda solo cio' che e' ancora
- * senza corso. Una prova si assegna quando i dati dicono un corso solo:
+ * da sistemare. Una prova si assegna quando i dati dicono un corso solo:
  *  - lo studente aveva una sola iscrizione quando l'ha fatta;
  *  - il suo materiale, se c'e', e' assegnato a quel corso;
  *  - chi l'ha firmata o preparata, se qualcuno l'ha fatto, insegna in quel corso.
- * Le altre restano senza corso: le vede solo chi le ha fatte. Stampa solo numeri.
+ * Le altre restano senza corso: le vede solo chi le ha fatte. Un ripasso si
+ * assegna se fra le classi del suo materiale c'e' una sola iscrizione con quel
+ * nome, gia' valida quando e' nato. Gli altri non si mostrano a nessuno.
+ * Stampa solo numeri.
  */
 import { config } from "dotenv";
 import path from "node:path";
@@ -18,7 +22,7 @@ import pg from "pg";
 
 export interface Conteggio {
   voce: string;
-  senzaCorso: number;
+  daSistemare: number;
   assegnabili: number;
   scritte: number;
 }
@@ -96,6 +100,30 @@ function assegnabili({ tabella, materiale, firma, condizione }: Prova): string {
        ${condizione ? `AND ${condizione}` : ""}`;
 }
 
+/**
+ * Un richiamo ancora aperto, poi ripianificato sullo stesso argomento, e'
+ * superato: si lascia com'e' per non mostrarlo due volte.
+ */
+const RIPASSI = `
+  WITH iscrizioni AS (${ISCRIZIONI}),
+  uniche AS (
+    SELECT r.id, min(i.id) AS student_id, max(i.dal) AS dal
+      FROM review_items r
+      JOIN material_classes mc ON mc.material_id = r.material_id
+      JOIN iscrizioni i ON i.class_id = mc.class_id AND i.name = r.student_name
+     WHERE r.student_id IS NULL
+     GROUP BY r.id
+    HAVING count(*) = 1
+  )
+  SELECT u.id, u.student_id
+    FROM uniche u
+    JOIN review_items r ON r.id = u.id
+   WHERE u.dal <= r.created_at
+     AND NOT (r.status = 'da_fare' AND EXISTS (
+       SELECT 1 FROM review_items nuovo
+        WHERE nuovo.student_id = u.student_id AND nuovo.material_id = r.material_id
+          AND nuovo.topic = r.topic AND nuovo.created_at > r.created_at))`;
+
 type Client = Pick<pg.Client, "query">;
 
 async function conta(client: Client, tabella: string, dove: string): Promise<number> {
@@ -121,7 +149,7 @@ export async function ancoraProve(client: Client, applica: boolean): Promise<Con
     const diagnosi: Assegnazione[] = [];
     const diagnosiSenzaCorso = await conta(client, "diagnosis_items", "class_id IS NULL");
     for (const prova of PROVE) {
-      const senzaCorso = await conta(client, prova.tabella, "class_id IS NULL");
+      const daSistemare = await conta(client, prova.tabella, "class_id IS NULL");
       const { rows } = await client.query<Assegnazione>(assegnabili(prova));
       if (prova.diagnosi) {
         // La diagnosi segue la correzione a cui appartiene.
@@ -135,14 +163,28 @@ export async function ancoraProve(client: Client, applica: boolean): Promise<Con
         diagnosi.push(...sue);
       }
       const scritte = applica ? await assegna(client, prova.tabella, rows) : 0;
-      conteggi.push({ voce: prova.voce, senzaCorso, assegnabili: rows.length, scritte });
+      conteggi.push({ voce: prova.voce, daSistemare, assegnabili: rows.length, scritte });
     }
     conteggi.push({
       voce: "Diagnosi",
-      senzaCorso: diagnosiSenzaCorso,
+      daSistemare: diagnosiSenzaCorso,
       assegnabili: diagnosi.length,
       scritte: applica ? await assegna(client, "diagnosis_items", diagnosi, true) : 0,
     });
+
+    const ripassi = await conta(client, "review_items", "student_id IS NULL");
+    const { rows: noti } = await client.query<{ id: number; student_id: number }>(RIPASSI);
+    let scritti = 0;
+    if (applica) {
+      const { rowCount } = await client.query(
+        `UPDATE review_items r SET student_id = a.student_id
+           FROM unnest($1::int[], $2::int[]) AS a(id, student_id)
+          WHERE r.id = a.id AND r.student_id IS NULL`,
+        [noti.map((r) => r.id), noti.map((r) => r.student_id)],
+      );
+      scritti = rowCount ?? 0;
+    }
+    conteggi.push({ voce: "Ripassi", daSistemare: ripassi, assegnabili: noti.length, scritte: scritti });
     await client.query("COMMIT");
     return conteggi;
   } catch (err) {
@@ -168,8 +210,8 @@ async function main() {
   await client.connect();
   try {
     for (const c of await ancoraProve(client, applica)) {
-      const resto = c.senzaCorso - (applica ? c.scritte : c.assegnabili);
-      console.log(`${c.voce}: ${c.senzaCorso} da sistemare, ${applica ? `${c.scritte} assegnate` : `${c.assegnabili} assegnabili`}, ${resto} restano come sono`);
+      const resto = c.daSistemare - (applica ? c.scritte : c.assegnabili);
+      console.log(`${c.voce}: ${c.daSistemare} da sistemare, ${applica ? `${c.scritte} assegnate` : `${c.assegnabili} assegnabili`}, ${resto} restano come sono`);
     }
     console.log(applica ? "\nFatto." : "\nSolo conteggio: non e' stato scritto nulla. Per scrivere: pnpm db:ancora-prove --applica");
   } finally {

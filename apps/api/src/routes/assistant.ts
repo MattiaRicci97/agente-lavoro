@@ -73,9 +73,10 @@ async function buildClassSnapshot(teacherId: number): Promise<{ snapshot: string
         .from(oralSessionsTable)
         .where(and(inArray(oralSessionsTable.materialId, materialIds), inArray(oralSessionsTable.classId, classIds)))
     : [];
-  const reviews = materialIds.length
-    ? await db.select().from(reviewItemsTable).where(inArray(reviewItemsTable.materialId, materialIds))
-    : [];
+  const reviews = await db
+    .select({ status: reviewItemsTable.status })
+    .from(reviewItemsTable)
+    .where(and(inArray(reviewItemsTable.materialId, materialIds), inArray(reviewItemsTable.studentId, students.map((s) => s.id))));
 
   const materialTitle = new Map(materials.map((m) => [m.id, m.title]));
 

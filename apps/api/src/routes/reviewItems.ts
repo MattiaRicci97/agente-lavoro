@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, and, asc } from "drizzle-orm";
-import { db, reviewItemsTable, teachersTable } from "@sillabo/db";
+import { eq, and, asc, inArray } from "drizzle-orm";
+import { db, reviewItemsTable, studentsTable, teachersTable, type ReviewItem } from "@sillabo/db";
 import {
   ListReviewItemsParams,
   ListReviewItemsResponse,
@@ -9,23 +9,39 @@ import {
   UpdateReviewItemResponse,
 } from "@sillabo/api-zod";
 import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { enrolmentIds, teacherClassIds } from "../lib/classAccess";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
 
 /**
- * I ripassi sono identificati dal nome dello studente (schema precedente
- * all'introduzione di auth_user_id): chi li chiede deve essere quello
- * studente, nella classe a cui il materiale e' assegnato, oppure un docente
- * che gestisce il materiale.
+ * Di chi sono i ripassi da mostrare: lo studente vede i propri, di tutte le sue
+ * iscrizioni; il docente quelli dello studente con quel nome nelle sue classi.
+ * Null se chi chiede non ha accesso al materiale.
  */
-async function reviewOwner(authUserId: string, materialId: number, studentName: string): Promise<string | null> {
-  const student = await findApprovedStudentForMaterial(authUserId, materialId);
-  // Lo studente legge i propri, con il nome che ha in quella classe.
-  if (student) return student.name;
+async function reviewOwners(authUserId: string, materialId: number, studentName: string): Promise<number[] | null> {
+  if (await findApprovedStudentForMaterial(authUserId, materialId)) return enrolmentIds(authUserId);
   const [teacher] = await db
     .select({ id: teachersTable.id })
     .from(teachersTable)
     .where(eq(teachersTable.authUserId, authUserId));
-  return teacher && (await teacherCanManageMaterial(teacher.id, materialId)) ? studentName : null;
+  if (!teacher || !(await teacherCanManageMaterial(teacher.id, materialId))) return null;
+  const students = await db
+    .select({ id: studentsTable.id })
+    .from(studentsTable)
+    .where(and(inArray(studentsTable.classId, await teacherClassIds(teacher.id)), eq(studentsTable.name, studentName)));
+  return students.map((s) => s.id);
+}
+
+/**
+ * Chi segue due corsi con lo stesso materiale puo' avere lo stesso richiamo
+ * (argomento e giorno) in entrambi: se ne mostra uno, quello ancora da fare se c'e'.
+ */
+function withoutTwins(rows: ReviewItem[]): ReviewItem[] {
+  const shown = new Map<string, ReviewItem>();
+  for (const r of rows) {
+    const key = JSON.stringify([r.topic, r.dueDate]);
+    if (!shown.has(key) || (shown.get(key)!.status !== "da_fare" && r.status === "da_fare")) shown.set(key, r);
+  }
+  return rows.filter((r) => shown.get(JSON.stringify([r.topic, r.dueDate])) === r);
 }
 
 const router: IRouter = Router();
@@ -37,8 +53,8 @@ router.get("/materials/:id/review-items/:studentName", requireAuth, async (req, 
     return;
   }
 
-  const owner = await reviewOwner(req.authUserId!, params.data.id, params.data.studentName);
-  if (owner === null) {
+  const owners = await reviewOwners(req.authUserId!, params.data.id, params.data.studentName);
+  if (owners === null) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
@@ -49,12 +65,12 @@ router.get("/materials/:id/review-items/:studentName", requireAuth, async (req, 
     .where(
       and(
         eq(reviewItemsTable.materialId, params.data.id),
-        eq(reviewItemsTable.studentName, owner),
+        inArray(reviewItemsTable.studentId, owners),
       ),
     )
-    .orderBy(asc(reviewItemsTable.dueDate));
+    .orderBy(asc(reviewItemsTable.dueDate), asc(reviewItemsTable.id));
 
-  res.json(ListReviewItemsResponse.parse(rows));
+  res.json(ListReviewItemsResponse.parse(withoutTwins(rows)));
 });
 
 router.patch("/review-items/:id", requireAuth, async (req, res): Promise<void> => {
@@ -76,19 +92,27 @@ router.patch("/review-items/:id", requireAuth, async (req, res): Promise<void> =
     return;
   }
   // Solo lo studente a cui appartiene il ripasso puo' segnarlo come fatto.
-  const student = await findApprovedStudentForMaterial(req.authUserId!, item.materialId);
-  if (!student || student.name !== item.studentName) {
+  const mine = await enrolmentIds(req.authUserId!);
+  if (item.studentId === null || !mine.includes(item.studentId) || !(await findApprovedStudentForMaterial(req.authUserId!, item.materialId))) {
     res.status(404).json({ error: "Elemento di ripasso non trovato" });
     return;
   }
 
-  const [updated] = await db
+  // Lo stesso richiamo in un altro suo corso segue: lo studente ne vede uno solo.
+  const updated = await db
     .update(reviewItemsTable)
     .set({ status: parsed.data.status })
-    .where(eq(reviewItemsTable.id, params.data.id))
+    .where(
+      and(
+        inArray(reviewItemsTable.studentId, mine),
+        eq(reviewItemsTable.materialId, item.materialId),
+        eq(reviewItemsTable.topic, item.topic),
+        eq(reviewItemsTable.dueDate, item.dueDate),
+      ),
+    )
     .returning();
 
-  res.json(UpdateReviewItemResponse.parse(updated));
+  res.json(UpdateReviewItemResponse.parse(updated.find((r) => r.id === item.id) ?? { ...item, status: parsed.data.status }));
 });
 
 export default router;

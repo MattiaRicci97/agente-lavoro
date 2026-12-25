@@ -13,7 +13,7 @@ import {
 import { todayInItaly, addDaysTo } from "../lib/today";
 import { gradeQuizAnswer } from "../lib/ai";
 import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
-import { teacherClassIds } from "../lib/classAccess";
+import { enrolmentIds, teacherClassIds } from "../lib/classAccess";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
 import { teachersTable, materialObjectivesTable } from "@sillabo/db";
 import { recordEvidence } from "../lib/mastery";
@@ -306,7 +306,7 @@ router.post("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promi
       .where(
         and(
           eq(reviewItemsTable.materialId, material.id),
-          eq(reviewItemsTable.studentName, parsed.data.studentName),
+          inArray(reviewItemsTable.studentId, await enrolmentIds(req.authUserId!)),
           eq(reviewItemsTable.status, "da_fare"),
           inArray(reviewItemsTable.topic, missedTopics),
         ),
@@ -315,6 +315,7 @@ router.post("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promi
       missedTopics.flatMap((topic) =>
         intervalsInDays.map((days) => ({
           materialId: material.id,
+          studentId: student.id,
           studentName: parsed.data.studentName,
           topic,
           dueDate: addDaysTo(today, days),

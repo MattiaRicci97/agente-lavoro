@@ -14,7 +14,7 @@ import {
 import { requireAuth, requireTeacher } from "../middlewares/auth";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
 import { announceToClasses } from "../lib/classFeed";
-import { teacherClassIds, isClassTeacher } from "../lib/classAccess";
+import { enrolmentIds, teacherClassIds, isClassTeacher } from "../lib/classAccess";
 
 const router: IRouter = Router();
 
@@ -218,7 +218,7 @@ router.post("/exam-dates/:id/plan", requireAuth, async (req, res): Promise<void>
     .where(
       and(
         eq(reviewItemsTable.materialId, exam.materialId),
-        eq(reviewItemsTable.studentName, membership.name),
+        inArray(reviewItemsTable.studentId, await enrolmentIds(req.authUserId!)),
         eq(reviewItemsTable.status, "da_fare"),
       ),
     );
@@ -226,6 +226,7 @@ router.post("/exam-dates/:id/plan", requireAuth, async (req, res): Promise<void>
   const values = dueDates.flatMap((dueDate) =>
     topics.map((topic) => ({
       materialId: exam.materialId!,
+      studentId: membership.id,
       studentName: membership.name,
       topic,
       dueDate,

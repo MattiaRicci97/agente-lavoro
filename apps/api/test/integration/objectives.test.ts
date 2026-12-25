@@ -266,8 +266,8 @@ describe.skipIf(!DB_URL)("Mappa degli obiettivi e autorizzazioni", () => {
   it("i ripassi di uno studente si leggono e si chiudono solo da lui (o dal suo docente)", async () => {
     const [item] = (
       await db.execute(sql`
-        INSERT INTO review_items (material_id, student_name, topic, due_date, status)
-        VALUES (${ids.materialA}, ${studentAName}, 'Equazioni', CURRENT_DATE, 'da_fare') RETURNING id`)
+        INSERT INTO review_items (material_id, student_id, student_name, topic, due_date, status)
+        SELECT ${ids.materialA}, id, name, 'Equazioni', CURRENT_DATE, 'da_fare' FROM students WHERE auth_user_id = ${`sa-${run}`} RETURNING id`)
     ).rows as Array<{ id: number }>;
 
     const path = `/materials/${ids.materialA}/review-items/${encodeURIComponent(studentAName)}`;

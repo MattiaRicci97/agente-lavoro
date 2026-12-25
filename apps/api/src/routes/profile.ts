@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { eq, and, inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, teachersTable, studentsTable, reviewItemsTable, materialClassesTable } from "@sillabo/db";
+import { db, teachersTable, studentsTable, reviewItemsTable } from "@sillabo/db";
 import { requireAuth, requireTeacher, forgetCachedUser } from "../middlewares/auth";
 import { updateUserMetadata } from "../lib/supabase";
 
@@ -106,26 +106,13 @@ router.patch("/students/me", requireAuth, async (req, res): Promise<void> => {
   if (name !== undefined) rowUpdate.name = name;
   if (besDsa === false && req.authUser!.besDsa) rowUpdate.besDsa = false;
   if (Object.keys(rowUpdate).length > 0) {
-    const before = await db.select().from(studentsTable).where(eq(studentsTable.authUserId, req.authUserId!));
-    await db.update(studentsTable).set(rowUpdate).where(eq(studentsTable.authUserId, req.authUserId!));
-    // I ripassi sono legati al nome: se cambia, lo seguono (solo sui materiali della classe).
-    for (const row of before) {
-      if (name === undefined || name === row.name) continue;
-      await db
-        .update(reviewItemsTable)
-        .set({ studentName: name })
-        .where(
-          and(
-            eq(reviewItemsTable.studentName, row.name),
-            inArray(
-              reviewItemsTable.materialId,
-              db
-                .select({ id: materialClassesTable.materialId })
-                .from(materialClassesTable)
-                .where(eq(materialClassesTable.classId, row.classId)),
-            ),
-          ),
-        );
+    const mine = await db
+      .update(studentsTable)
+      .set(rowUpdate)
+      .where(eq(studentsTable.authUserId, req.authUserId!))
+      .returning({ id: studentsTable.id });
+    if (name !== undefined) {
+      await db.update(reviewItemsTable).set({ studentName: name }).where(inArray(reviewItemsTable.studentId, mine.map((m) => m.id)));
     }
   }
 

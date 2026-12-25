@@ -379,6 +379,11 @@ async function main() {
     }
     console.log(`✓ RLS abilitata su ${APP_TABLES.length} tabelle`);
 
+    // I ripassi dicono di quale iscrizione sono. La colonna la crea gia'
+    // `drizzle-kit push`; qui si ripete per chi lancia solo questo file.
+    await client.query(`ALTER TABLE review_items ADD COLUMN IF NOT EXISTS student_id integer
+      CONSTRAINT review_items_student_id_students_id_fk REFERENCES students(id) ON DELETE CASCADE`);
+
     // 1-quater. Indici sulle colonne che l'app interroga a ogni richiesta.
     // Drizzle crea gli indici solo per chiavi e vincoli di unicita': le ricerche
     // per chiave esterna (ad es. "in quali classi insegna questo docente")
@@ -407,6 +412,7 @@ async function main() {
       ["class_post_comments_post_idx", "class_post_comments (post_id)"],
       ["exam_dates_class_idx", "exam_dates (class_id)"],
       ["review_items_material_idx", "review_items (material_id)"],
+      ["review_items_student_idx", "review_items (student_id)"],
       ["institution_members_teacher_idx", "institution_members (teacher_id)"],
       ["student_notes_student_idx", "student_notes (student_id, teacher_id)"],
       ["class_join_requests_class_idx", "class_join_requests (class_id)"],

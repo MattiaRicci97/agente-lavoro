@@ -64,6 +64,12 @@ export async function studentClassIds(authUserId: string): Promise<number[]> {
   return rows.map((r) => r.classId);
 }
 
+/** Le iscrizioni dello studente: una riga per corso, con lo stesso account. */
+export async function enrolmentIds(authUserId: string): Promise<number[]> {
+  const rows = await db.select({ id: studentsTable.id }).from(studentsTable).where(eq(studentsTable.authUserId, authUserId));
+  return rows.map((r) => r.id);
+}
+
 /** Le classi visibili all'utente, qualunque sia il suo ruolo. */
 export async function visibleClassIds(opts: {
   teacherId?: number;

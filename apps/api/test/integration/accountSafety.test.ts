@@ -50,7 +50,7 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
     await db.execute(sql`INSERT INTO written_exam_submissions (exam_id, auth_user_id, student_name, class_id, answer, audio_object_path) VALUES (${c.exam}, ${s.id}, ${s.name}, ${c.cls}, 'Testo', ${key("voce.webm")})`);
     await db.execute(sql`INSERT INTO class_post_comments (post_id, auth_user_id, author_name, author_role, body) VALUES (${c.post}, ${s.id}, ${s.name}, 'studente', 'Domanda')`);
     await db.execute(sql`INSERT INTO class_post_reads (post_id, auth_user_id, student_name) VALUES (${c.post}, ${s.id}, ${s.name})`);
-    await db.execute(sql`INSERT INTO review_items (material_id, student_name, topic, due_date) VALUES (${c.material}, ${s.name}, 'Domanda', '2030-01-01')`);
+    await db.execute(sql`INSERT INTO review_items (material_id, student_id, student_name, topic, due_date) VALUES (${c.material}, ${sid}, ${s.name}, 'Domanda', '2030-01-01')`);
     return sid;
   }
   /** Dove compare un testo, cercando in ogni colonna di testo di ogni tabella. */
