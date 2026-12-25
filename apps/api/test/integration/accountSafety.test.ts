@@ -180,6 +180,19 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect(r.status).toBe(429);
       expect(await error(r)).toContain("questo mese");
     });
+    it("un tetto con i centesimi non blocca l'assistente", async () => {
+      // 4,1 per un milione, in virgola mobile, non e' un numero intero.
+      const prima = process.env.AI_LIMIT_TEACHER_DAILY_USD;
+      process.env.AI_LIMIT_TEACHER_DAILY_USD = "4,1";
+      try {
+        const { limits, reserveSpend, settleSpend } = await import("../../src/lib/aiBudget");
+        expect(limits().teacher).toBe(4_100_000);
+        await settleSpend(await reserveSpend({ model: "claude-sonnet-4-6", max_tokens: 100, messages: [{ role: "user", content: "ciao" }] }), null);
+      } finally {
+        if (prima === undefined) delete process.env.AI_LIMIT_TEACHER_DAILY_USD;
+        else process.env.AI_LIMIT_TEACHER_DAILY_USD = prima;
+      }
+    });
     it("una chiamata fallita non consuma il limite", async () => {
       h.anthropicReplies(() => { throw new Error("mai"); });
       const { reserveSpend, settleSpend } = await import("../../src/lib/aiBudget");

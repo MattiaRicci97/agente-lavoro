@@ -22,7 +22,7 @@ function getAnthropic(): Anthropic {
   return _anthropic;
 }
 
-const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6";
+export const MODEL = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6";
 
 /**
  * Ogni chiamata al modello passa da qui: le istruzioni si adattano al tipo
