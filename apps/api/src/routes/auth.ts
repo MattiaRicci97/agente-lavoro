@@ -23,7 +23,6 @@ import { requireAuth, requireTeacher, type AuthUser, forgetCachedUser } from "..
 import { updateUserMetadata } from "../lib/supabase";
 import { teacherClassIds } from "../lib/classAccess";
 import { isActivationCode } from "../lib/teacherActivation";
-import { anchorLooseWork } from "../lib/enrolment";
 
 const router: IRouter = Router();
 
@@ -309,16 +308,15 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
     .where(and(eq(studentsTable.classId, cls.id), eq(studentsTable.authUserId, joinRequest.authUserId)));
 
   if (!student) {
-    // Chi segue gia' altri corsi entra con lo stesso nome; quello che
-    // ha svolto finora resta al corso in cui era. La segnalazione BES/DSA non
-    // si trasferisce: decide lo studente, corso per corso, se comunicarla.
+    // Chi segue gia' altri corsi entra con lo stesso nome; quello che ha
+    // svolto finora resta com'e'. La segnalazione BES/DSA non si
+    // trasferisce: decide lo studente, corso per corso, se comunicarla.
     const elsewhere = await db
       .select()
       .from(studentsTable)
       .where(eq(studentsTable.authUserId, joinRequest.authUserId))
       .orderBy(asc(studentsTable.id));
     const known = elsewhere[0];
-    if (elsewhere.length === 1) await anchorLooseWork(joinRequest.authUserId, known.classId);
 
     // Se la classe e' stata precaricata (import CSV), c'e' gia' un'anagrafica
     // con questo nome ma senza account: la si aggancia invece di duplicarla.

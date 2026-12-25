@@ -16,6 +16,7 @@ import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { CAN_READ_UPLOAD_SQL } from "./uploadAccess";
 import { OBJECTIVE_CATALOG, validateObjectiveCatalog } from "./seed/objectives";
 
 // Carica il file .env dalla radice del repo (dove l'utente mette le chiavi).
@@ -485,29 +486,7 @@ async function main() {
       // Lo schema privato non e' esposto dall'API pubblica; la funzione legge le
       // tabelle dell'app con i diritti di chi l'ha creata.
       await client.query(`CREATE SCHEMA IF NOT EXISTS sillabo_private`);
-      await client.query(`
-        CREATE OR REPLACE FUNCTION sillabo_private.can_read_upload(object_name text, object_owner text, uid text)
-        RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $fn$
-          SELECT object_name LIKE 'uploads/' || uid || '/%'
-            OR object_owner = uid
-            OR EXISTS (
-              SELECT 1
-              FROM (
-                SELECT p.class_id, p.auth_user_id FROM public.photo_corrections p
-                WHERE p.image_object_path = '/objects/' || object_name
-                UNION ALL
-                SELECT w.class_id, w.auth_user_id FROM public.written_exam_submissions w
-                WHERE w.audio_object_path = '/objects/' || object_name
-              ) work
-              JOIN public.class_teachers ct
-                ON ct.class_id = COALESCE(
-                  work.class_id,
-                  (SELECT s.class_id FROM public.students s WHERE s.auth_user_id = work.auth_user_id ORDER BY s.id LIMIT 1)
-                )
-              JOIN public.teachers t ON t.id = ct.teacher_id
-              WHERE t.auth_user_id = uid
-            )
-        $fn$`);
+      await client.query(CAN_READ_UPLOAD_SQL);
       await client.query(`REVOKE ALL ON FUNCTION sillabo_private.can_read_upload(text, text, text) FROM PUBLIC`);
       await client.query(`GRANT USAGE ON SCHEMA sillabo_private TO authenticated`);
       await client.query(`GRANT EXECUTE ON FUNCTION sillabo_private.can_read_upload(text, text, text) TO authenticated`);

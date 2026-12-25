@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, sql, desc, inArray, and, or, isNull, type SQL } from "drizzle-orm";
+import { eq, sql, desc, inArray, and, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   db,
@@ -25,11 +25,11 @@ const router: IRouter = Router();
 
 /**
  * Un materiale puo' essere condiviso con classi di altri: il docente vede le
- * prove delle proprie (e quelle nate prima che si salvasse la classe).
+ * prove delle proprie. Una prova senza corso non e' di nessun docente.
  */
 async function classScope(teacherId: number): Promise<(col: AnyPgColumn) => SQL> {
   const ids = await teacherClassIds(teacherId);
-  return (col) => (ids.length ? or(isNull(col), inArray(col, ids))! : isNull(col));
+  return (col) => inArray(col, ids);
 }
 
 router.get("/materials/:id/analytics", requireTeacher, async (req, res): Promise<void> => {

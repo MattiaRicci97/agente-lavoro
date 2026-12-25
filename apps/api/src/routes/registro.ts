@@ -1,6 +1,6 @@
 import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
-import { eq, and, or, inArray, isNull, desc } from "drizzle-orm";
+import { eq, and, or, inArray, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -127,25 +127,23 @@ export async function signedEntriesByStudent(
   const names = roster.map((s) => s.name);
 
   /** A chi appartiene una prova: prima l'utente, poi il nome dentro la classe. */
-  const byUser = new Map(roster.filter((s) => s.authUserId).map((s) => [s.authUserId!, s.id]));
   const byUserAndClass = new Map(roster.filter((s) => s.authUserId).map((s) => [`${s.classId}|${s.authUserId}`, s.id]));
   const byNameAndClass = new Map(roster.map((s) => [`${s.classId}|${s.name}`, s.id]));
   const owner = (authUserId: string | null, name: string, classId: number | null): number | null => {
+    // Chi segue piu' corsi ha voti in ciascuno: qui entrano solo quelli presi in
+    // questa classe. Una prova senza corso non entra in nessun registro.
+    if (classId === null) return null;
     if (authUserId) {
-      // Chi segue piu' corsi ha voti in ciascuno: qui entrano solo quelli presi
-      // in questa classe. Senza classe (prove vecchie) vale la persona.
-      const byId = classId !== null ? byUserAndClass.get(`${classId}|${authUserId}`) : byUser.get(authUserId);
+      const byId = byUserAndClass.get(`${classId}|${authUserId}`);
       if (byId !== undefined) return byId;
     }
     return byNameAndClass.get(`${classId}|${name}`) ?? null;
   };
 
-  // Un solo filtro per tabella: o l'utente e' fra i nostri, o lo e' il nome
-  // dentro una delle classi in esame (per le righe piu' vecchie senza utente).
+  // Un solo filtro per tabella: le prove delle classi in esame, dell'utente o
+  // (per le righe piu' vecchie senza utente) con quel nome.
   const scope = (userCol: any, nameCol: any, classCol: any) =>
-    userIds.length
-      ? or(inArray(userCol, userIds), and(inArray(nameCol, names), inArray(classCol, classIds)))!
-      : and(inArray(nameCol, names), inArray(classCol, classIds))!;
+    and(inArray(classCol, classIds), or(inArray(userCol, userIds), inArray(nameCol, names)))!;
 
   const push = (studentId: number | null, entry: RegistroEntry) => {
     if (studentId === null) return;
@@ -341,8 +339,7 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
   const entries = (await signedEntriesByStudent([student])).get(student.id) ?? [];
 
   // I quiz sono esercitazione, non valutazione: restano contati a parte. Come per
-  // i voti, contano quelli di questa classe; senza classe (prove vecchie) vale la
-  // persona.
+  // i voti, contano solo quelli di questa classe.
   const attempts = await db
     .select({
       id: quizAttemptsTable.id,
@@ -352,21 +349,13 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
     })
     .from(quizAttemptsTable)
     .where(
-      student.authUserId
-        ? or(
-            and(
-              eq(quizAttemptsTable.authUserId, student.authUserId),
-              or(eq(quizAttemptsTable.classId, student.classId), isNull(quizAttemptsTable.classId)),
-            ),
-            and(
-              eq(quizAttemptsTable.studentName, student.name),
-              eq(quizAttemptsTable.classId, student.classId),
-            ),
-          )
-        : and(
-            eq(quizAttemptsTable.studentName, student.name),
-            eq(quizAttemptsTable.classId, student.classId),
-          ),
+      and(
+        eq(quizAttemptsTable.classId, student.classId),
+        or(
+          student.authUserId ? eq(quizAttemptsTable.authUserId, student.authUserId) : undefined,
+          eq(quizAttemptsTable.studentName, student.name),
+        ),
+      ),
     )
     .orderBy(desc(quizAttemptsTable.createdAt))
     .limit(50);

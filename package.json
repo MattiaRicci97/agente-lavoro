@@ -11,6 +11,7 @@
     "typecheck": "pnpm -r run typecheck",
     "db:push": "pnpm --filter @sillabo/db run push",
     "db:setup": "pnpm --filter @sillabo/db run setup",
+    "db:ancora-prove": "pnpm --filter @sillabo/db run ancora-prove",
     "demo:seed": "pnpm --filter @sillabo/db run demo:seed",
     "demo:clean": "pnpm --filter @sillabo/db run demo:clean",
     "test": "pnpm --filter @sillabo/api run test"

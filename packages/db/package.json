@@ -13,6 +13,7 @@
     "push": "drizzle-kit push",
     "generate": "drizzle-kit generate",
     "setup": "drizzle-kit push --force && tsx src/setup.ts",
+    "ancora-prove": "tsx src/ancora-prove.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "demo:seed": "tsx src/demo.ts seed",
     "demo:clean": "tsx src/demo.ts clean"

@@ -66,9 +66,10 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
 
   it("entra in due corsi con lo stesso account, con lo stesso nome", async () => {
     expect((await join(eco, "Anna Neri")).status).toBe(200);
-    // Una prova vecchia, senza classe: apparteneva al primo corso.
+    // Una prova senza corso resta senza corso anche quando si entra nel secondo.
     await signedOral(eco, 21, null);
     expect((await join(dir, "anna n.")).status).toBe(200);
+    expect(await one(sql`SELECT class_id FROM oral_sessions WHERE auth_user_id = ${uid}`)).toEqual({ class_id: null });
     const { classes } = await get<{ classes: Array<{ name: string }> }>(`/me/classes`, anna);
     expect(classes.map((c) => c.name)).toEqual(["Diritto", "Economia"]);
     const { rows } = await db.execute(sql`SELECT name FROM students WHERE auth_user_id = ${uid}`);
@@ -128,7 +129,7 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
     await signedOral(dir, 18, dir.cls);
     const [inEco] = await registro(eco);
     const [inDir] = await registro(dir);
-    expect(inEco).toMatchObject({ name: "Anna Neri", gradesCount: 2, average: 24 });
+    expect(inEco).toMatchObject({ name: "Anna Neri", gradesCount: 1, average: 27 });
     expect(inDir).toMatchObject({ name: "Anna Neri", gradesCount: 1, average: 18 });
     expect((await h.api(`/students/${inEco.studentId}/registro`, { token: dir.token })).status).toBe(404);
     const csv = await (await h.api(`/classes/${dir.cls}/registro/export`, { token: dir.token })).text();
@@ -149,9 +150,9 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
     await quiz(dir, dir.cls, 2);
     expect(await practice(eco)).toMatchObject({ attempts: 2, accuracyPercent: 90 });
     expect(await practice(dir)).toMatchObject({ attempts: 1, accuracyPercent: 20 });
-    // Una prova vecchia, senza classe: come per i voti, vale la persona.
+    // Una prova senza corso, come per i voti, non entra in nessuna scheda.
     await quiz(eco, null, 6);
-    expect(await practice(eco)).toMatchObject({ attempts: 3, accuracyPercent: 80 });
+    expect(await practice(eco)).toMatchObject({ attempts: 2, accuracyPercent: 90 });
   });
 
   it("una foto senza corso non finisce al docente sbagliato", async () => {

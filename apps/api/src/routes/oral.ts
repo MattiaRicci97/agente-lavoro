@@ -16,7 +16,6 @@ import {
   ReplyToOralSessionResponse,
 } from "@sillabo/api-zod";
 import { isClassTeacher } from "../lib/classAccess";
-import { teacherCanManageMaterial } from "../lib/materialAccess";
 import { nextOralExamTurn } from "../lib/ai";
 import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
 import { scaleForClass, hideUnconfirmed } from "../lib/gradeScale";
@@ -43,19 +42,16 @@ async function loadSessionWithMessages(sessionId: number) {
 
 /**
  * L'interrogazione e' dello studente che la fa. La puo' leggere anche chi
- * insegna nella sua classe (o, per le piu' vecchie senza classe, chi gestisce
- * il materiale); nessun altro.
+ * insegna nella sua classe; nessun altro.
  */
 async function canReadSession(
   authUserId: string,
-  session: { authUserId: string | null; classId: number | null; materialId: number },
+  session: { authUserId: string | null; classId: number | null },
 ): Promise<boolean> {
   if (session.authUserId === authUserId) return true;
+  if (session.classId === null) return false;
   const [teacher] = await db.select({ id: teachersTable.id }).from(teachersTable).where(eq(teachersTable.authUserId, authUserId));
-  if (!teacher) return false;
-  return session.classId !== null
-    ? isClassTeacher(teacher.id, session.classId)
-    : teacherCanManageMaterial(teacher.id, session.materialId);
+  return !!teacher && isClassTeacher(teacher.id, session.classId);
 }
 
 router.post("/materials/:id/oral-sessions", requireAuth, async (req, res): Promise<void> => {

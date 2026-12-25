@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, inArray, desc, and, or, isNull } from "drizzle-orm";
+import { eq, inArray, desc, and } from "drizzle-orm";
 import { z } from "zod/v4";
 import { db, materialsTable, questionsTable, quizAttemptsTable, reviewItemsTable } from "@sillabo/db";
 import type { GradedAnswerRecord } from "@sillabo/db";
@@ -27,18 +27,17 @@ router.get("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promis
     return;
   }
 
-  // Il docente che gestisce il materiale vede tutti i tentativi; lo studente
-  // solo i propri. Chiunque altro non vede nulla.
+  // Il docente che gestisce il materiale vede i tentativi dei suoi corsi; lo
+  // studente solo i propri. Chiunque altro non vede nulla.
   const [teacher] = await db
     .select({ id: teachersTable.id })
     .from(teachersTable)
     .where(eq(teachersTable.authUserId, req.authUserId!));
   let scope;
   if (teacher && (await teacherCanManageMaterial(teacher.id, params.data.id))) {
-    const mine = await teacherClassIds(teacher.id);
     scope = and(
       eq(quizAttemptsTable.materialId, params.data.id),
-      mine.length ? or(isNull(quizAttemptsTable.classId), inArray(quizAttemptsTable.classId, mine)) : isNull(quizAttemptsTable.classId),
+      inArray(quizAttemptsTable.classId, await teacherClassIds(teacher.id)),
     );
   } else {
     const student = await findApprovedStudentForMaterial(req.authUserId!, params.data.id);

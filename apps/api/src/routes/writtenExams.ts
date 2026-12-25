@@ -1,7 +1,7 @@
 import { isOwnUpload } from "../lib/storage";
 import { isUniqueViolation } from "../lib/dbErrors";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, and, inArray, count } from "drizzle-orm";
+import { eq, desc, and, inArray, isNotNull, count } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -143,13 +143,14 @@ router.get("/materials/:id/written-exams", requireAuth, async (req, res): Promis
       return;
     }
 
+    // Una consegna senza corso non e' di nessun docente: non si conta.
     const counts = await db
       .select({
         examId: writtenExamSubmissionsTable.examId,
         submissions: count(),
       })
       .from(writtenExamSubmissionsTable)
-      .where(inArray(writtenExamSubmissionsTable.examId, examIds))
+      .where(and(inArray(writtenExamSubmissionsTable.examId, examIds), isNotNull(writtenExamSubmissionsTable.classId)))
       .groupBy(writtenExamSubmissionsTable.examId);
     const byExam = new Map(counts.map((c) => [c.examId, c.submissions]));
 
@@ -159,6 +160,7 @@ router.get("/materials/:id/written-exams", requireAuth, async (req, res): Promis
       .where(
         and(
           inArray(writtenExamSubmissionsTable.examId, examIds),
+          isNotNull(writtenExamSubmissionsTable.classId),
           inArray(writtenExamSubmissionsTable.validationStatus, ["da_validare", "da_confermare"]),
         ),
       )
