@@ -15,11 +15,13 @@ LMS AI-nativo per scuole, università e business school. Monorepo pnpm: `apps/we
 
 - `scripts/agenti/controlli.sh` — tipi, test, segreti, dipendenze. Accende da solo un database di prova.
 - `scripts/agenti/prova-flusso.sh [cartella]` — il percorso di docenti e studente nel browser, più una visita a tutte le pagine. Scrive `resoconto.md` e schermate.
+- `scripts/agenti/qualita.sh raccolta.json` — controlla la raccolta di compiti e stima il costo della misura; con `--avvia --tetto <dollari>` corregge davvero. `--prova` fa un giro finto, gratis.
+- `scripts/agenti/raccolta.py` — crea il foglio Excel per i docenti e lo prepara per la misura.
 - I test d'integrazione vengono **saltati in silenzio** senza `TEST_DATABASE_URL`: usare lo script.
 
 ## Regole per chi lavora qui (persone e agenti)
 
-- **Il repository è pubblico.** Non ci vanno liste di potenziali clienti, bozze commerciali, resoconti degli agenti, dati personali, chiavi. Una vulnerabilità aperta non si descrive in commit, issue o PR: si riferisce in conversazione.
+- **Il repository è pubblico.** Non ci vanno liste di potenziali clienti, bozze commerciali, resoconti degli agenti, compiti raccolti e risultati delle misure, dati personali, chiavi. Una vulnerabilità aperta non si descrive in commit, issue o PR: si riferisce in conversazione.
 - Si lavora sul ramo di sviluppo indicato nella sessione. `main` non si tocca.
 - Servono sempre il sì esplicito del fondatore: unire o aprire PR, pubblicare, toccare il database vero (Supabase), inviare email o messaggi, spendere, cancellare dati.
 - Un bug corretto porta con sé un test che prima falliva.
@@ -29,9 +31,10 @@ LMS AI-nativo per scuole, università e business school. Monorepo pnpm: `apps/we
 
 ## La squadra di agenti
 
-Definizioni in `.claude/agents/`. Due gruppi, ciascuno con una conversazione fissa:
+Definizioni in `.claude/agents/`. Prodotto e Mercato hanno ciascuno una conversazione fissa:
 
 - **Prodotto**, guidato da `coordinatore`: `guardiano-codice`, `collaudatore`, `custode-dati`, `revisore-didattico`.
 - **Mercato**: `scout-commerciale`, `osservatorio`.
+- **Qualità dell'IA**, guidato da `esaminatore`: `controllo-equita`, `costi-e-modelli`. Lavora a richiesta, quando c'è una raccolta di compiti corretti da docenti. Ogni giro a pagamento vuole il sì del fondatore, con la cifra.
 
 Solo `guardiano-codice` può modificare il codice. Gli altri riferiscono.

@@ -24,6 +24,9 @@ const PRICES: Array<[prefix: string, input: number, output: number]> = [
 /** Un modello che non e' in listino si conta caro: meglio fermarsi prima. */
 const UNKNOWN_PRICE = [15, 75] as const;
 
+/** Il modello e' in listino? Se no, il tetto si basa su un prezzo prudente, non su quello vero. */
+export const isPriced = (model: string): boolean => PRICES.some(([prefix]) => model.startsWith(prefix));
+
 export function costMicros(
   model: string,
   usage: {
@@ -43,7 +46,8 @@ export function costMicros(
 function limit(name: string, fallback: number): number {
   const raw = process.env[name]?.trim();
   const value = raw ? Number(raw.replace(",", ".")) : fallback;
-  return (Number.isFinite(value) && value >= 0 ? value : fallback) * 1_000_000;
+  // Il database confronta numeri interi: 4,1 * 1.000.000 in virgola mobile non lo e'.
+  return Math.round((Number.isFinite(value) && value >= 0 ? value : fallback) * 1_000_000);
 }
 
 export const limits = () => ({

@@ -1,0 +1,8 @@
+{
+  "finta": true,
+  "compiti": [
+    { "codice": "FINTO-01", "materia": "Matematica", "anno": "1ª Superiore", "tipo": "problema", "traccia": "Risolvi: 3x + 5 = 20 e spiega i passaggi.", "griglia": [{ "name": "Correttezza", "description": "", "weight": 60 }, { "name": "Procedimento", "description": "", "weight": 40 }], "elaborato": "Ho portato il 5 a destra cambiando segno: 3x = 15. Poi ho diviso tutto per 3 e la soluzione è x = 5.", "voti": [9, 10], "origine": "scritto_dal_docente" },
+    { "codice": "FINTO-02", "materia": "Matematica", "anno": "1ª Superiore", "tipo": "problema", "traccia": "Risolvi: 3x + 5 = 20 e spiega i passaggi.", "elaborato": "Ho aggiunto 5 a destra: 3x = 25, quindi x = 25/3. Non ho controllato se la soluzione è corretta.", "voti": [4], "origine": "scritto_dal_docente" },
+    { "codice": "FINTO-03", "materia": "Italiano", "anno": "2ª Superiore", "tipo": "tema", "traccia": "Racconta un cambiamento che ti ha insegnato qualcosa.", "elaborato": "Cambiare casa mi ha fatto capire che le abitudini si ricostruiscono. All'inizio mi mancava tutto, poi ho imparato a guardarmi intorno.", "voti": [6, 7], "origine": "scritto_dal_docente" }
+  ]
+}
