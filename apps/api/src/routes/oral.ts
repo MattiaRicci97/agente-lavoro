@@ -18,7 +18,8 @@ import {
 import { isClassTeacher } from "../lib/classAccess";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
 import { nextOralExamTurn } from "../lib/ai";
-import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { requireAuth } from "../middlewares/auth";
+import { chooseCourse, enrolmentsForMaterial } from "../lib/deliveryCourse";
 import { scaleForClass, hideUnconfirmed } from "../lib/gradeScale";
 
 const router: IRouter = Router();
@@ -81,9 +82,14 @@ router.post("/materials/:id/oral-sessions", requireAuth, async (req, res): Promi
     return;
   }
 
-  const student = await findApprovedStudentForMaterial(req.authUserId!, material.id);
-  if (!student) {
+  const enrolments = await enrolmentsForMaterial(req.authUserId!, material.id);
+  if (!enrolments.length) {
     res.status(403).json({ error: "Non sei iscritto a una classe con accesso a questo materiale" });
+    return;
+  }
+  const { student, error } = await chooseCourse(req, enrolments);
+  if (!student) {
+    res.status(400).json({ error });
     return;
   }
 

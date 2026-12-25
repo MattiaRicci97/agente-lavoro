@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
-import { and, eq, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, materialClassesTable, studentsTable, photoCorrectionsTable } from "@sillabo/db";
-import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { db, photoCorrectionsTable } from "@sillabo/db";
+import { requireAuth } from "../middlewares/auth";
+import { allEnrolments, chooseCourse, enrolmentsForMaterial, type Enrolment } from "../lib/deliveryCourse";
 import { downloadObject, isOwnUpload } from "../lib/storage";
 import { correctPhotoHomework, type ImageMediaType } from "../lib/ai";
 import {
@@ -56,37 +57,21 @@ router.post("/photo-corrections", requireAuth, async (req, res): Promise<void> =
     res.status(400).json({ error: "La foto non è valida: caricala di nuovo." });
     return;
   }
-  const viaMaterial = materialId ? await findApprovedStudentForMaterial(req.authUserId!, materialId) : null;
-  if (materialId && !viaMaterial) {
+  // In quale corso finisce la foto: quello scelto, o l'unico possibile. Chi non
+  // ha ancora corsi la fa correggere per se'.
+  const options = materialId ? await enrolmentsForMaterial(req.authUserId!, materialId) : await allEnrolments(req.authUserId!);
+  if (materialId && !options.length) {
     res.status(404).json({ error: "Materiale non trovato" });
     return;
   }
-
-  // In quale corso finisce la foto: quello scelto, quello del materiale, o
-  // l'unico che ha. Con piu' corsi non si tira a indovinare: la vedrebbe il
-  // docente sbagliato.
-  const memberships = await db
-    .select({ name: studentsTable.name, classId: studentsTable.classId })
-    .from(studentsTable)
-    .where(eq(studentsTable.authUserId, req.authUserId!));
-  const chosen = parsed.data.classId ?? viaMaterial?.classId ?? null;
-  const membership = chosen !== null ? memberships.find((m) => m.classId === chosen) : memberships.length === 1 ? memberships[0] : undefined;
-  if (!membership && (chosen !== null || memberships.length > 1)) {
-    res.status(400).json({ error: "Scegli il corso a cui consegnare il compito." });
-    return;
-  }
-  // Il materiale guida la correzione: dev'essere uno di quelli del corso scelto.
-  if (materialId && membership) {
-    const [link] = await db
-      .select({ classId: materialClassesTable.classId })
-      .from(materialClassesTable)
-      .where(and(eq(materialClassesTable.materialId, materialId), eq(materialClassesTable.classId, membership.classId)));
-    if (!link) {
-      res.status(400).json({
-        error: "Questo materiale non fa parte del corso scelto. Cambia corso, oppure consegna senza collegare un materiale.",
-      });
+  let membership: Enrolment | undefined;
+  if (options.length || parsed.data.classId) {
+    const choice = await chooseCourse(req, options);
+    if (!choice.student) {
+      res.status(400).json({ error: choice.error });
       return;
     }
+    membership = choice.student;
   }
   const studentName = membership?.name ?? req.authUser!.name;
 
