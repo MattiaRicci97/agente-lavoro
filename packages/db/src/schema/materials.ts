@@ -25,7 +25,7 @@ export const materialsTable = pgTable("materials", {
   /** Per le lezioni: il giorno in cui si e' tenuta (YYYY-MM-DD). */
   lessonDate: text("lesson_date"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const materialClassesTable = pgTable(
   "material_classes",
@@ -38,7 +38,7 @@ export const materialClassesTable = pgTable(
       .references(() => classesTable.id, { onDelete: "cascade" }),
   },
   (table) => [primaryKey({ columns: [table.materialId, table.classId] })],
-);
+).enableRLS();
 
 export const insertMaterialSchema = createInsertSchema(materialsTable).omit({
   id: true,

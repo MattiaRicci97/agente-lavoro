@@ -54,6 +54,6 @@ export const photoCorrectionsTable = pgTable("photo_corrections", {
   }),
 
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export type PhotoCorrection = typeof photoCorrectionsTable.$inferSelect;

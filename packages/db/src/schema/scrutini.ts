@@ -40,7 +40,7 @@ export const scrutiniTable = pgTable("scrutini", {
   }),
   closedAt: timestamp("closed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 /** Il fascicolo di un singolo studente dentro uno scrutinio. */
 export interface ScrutinioSummary {
@@ -83,7 +83,7 @@ export const scrutinioEntriesTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("scrutinio_entries_unique").on(t.scrutinioId, t.studentId)],
-);
+).enableRLS();
 
 export const insertScrutinioSchema = createInsertSchema(scrutiniTable).omit({ id: true, createdAt: true });
 export type InsertScrutinio = z.infer<typeof insertScrutinioSchema>;

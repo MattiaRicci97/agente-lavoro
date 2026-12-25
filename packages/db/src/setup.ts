@@ -2,7 +2,8 @@
  * Setup una tantum del database Sillabo (idempotente, si puo' rilanciare).
  *
  * Da eseguire dopo `drizzle-kit push` (o tramite `pnpm db:setup` dalla radice):
- *  1. abilita RLS su tutte le tabelle applicative, cosi' l'API pubblica
+ *  1. abilita RLS su tutte le tabelle dello schema (che gia' la dichiarano con
+ *     `.enableRLS()`: qui e' una seconda rete), cosi' l'API pubblica
  *     PostgREST di Supabase non le espone con la chiave anon
  *     (l'app le raggiunge via connessione Postgres diretta, che non e' soggetta a RLS);
  *  2. crea il bucket privato "materials" su Supabase Storage: ognuno carica
@@ -16,6 +17,7 @@ import { config } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { schemaTables } from "./schemaTables";
 import { CAN_READ_UPLOAD_SQL } from "./uploadAccess";
 import { OBJECTIVE_CATALOG, validateObjectiveCatalog } from "./seed/objectives";
 
@@ -25,65 +27,7 @@ config({ path: path.resolve(here, "../../../.env") });
 
 const { Client } = pg;
 
-const APP_TABLES = [
-  "institutions",
-  "teachers",
-  "classes",
-  "class_teachers",
-  "students",
-  "student_notes",
-  "scrutini",
-  "scrutinio_entries",
-  "class_join_requests",
-  "class_posts",
-  "class_post_reads",
-  "class_post_comments",
-  "material_classes",
-  "materials",
-  "questions",
-  "quiz_attempts",
-  "oral_sessions",
-  "oral_messages",
-  "written_exams",
-  "written_exam_submissions",
-  "review_items",
-  "institution_modules",
-  "modules",
-  "exam_dates",
-  "module_lessons",
-  "module_questions",
-  "module_lesson_progress",
-  "photo_corrections",
-  "institution_members",
-  "invites",
-  "learning_objectives",
-  "learning_objective_prerequisites",
-  "institution_objective_overrides",
-  "material_objectives",
-  "diagnosis_items",
-  "mastery_events",
-  "mastery_states",
-  "recovery_sets",
-  "recovery_set_sources",
-  "recovery_questions",
-  "recovery_items",
-  "student_notices",
-  "recovery_activities",
-  "course_chunks",
-  "study_plans",
-  "device_tokens",
-  "material_tools",
-  "material_views",
-  "invalsi_tests",
-  "invalsi_items",
-  "invalsi_attempts",
-  "guided_activities",
-  "guided_activity_materials",
-  "guided_activity_objectives",
-  "guided_activity_sessions",
-  "ai_usage",
-  "file_deletions",
-];
+const APP_TABLES = schemaTables().map((table) => table.name);
 
 const MODULE_CATALOG: Array<{
   key: string;
@@ -373,7 +317,7 @@ async function main() {
   await client.connect();
 
   try {
-    // 1. RLS di protezione sulle tabelle applicative
+    // 1. RLS di protezione su tutte le tabelle dello schema
     for (const table of APP_TABLES) {
       await client.query(`ALTER TABLE IF EXISTS public."${table}" ENABLE ROW LEVEL SECURITY`);
     }

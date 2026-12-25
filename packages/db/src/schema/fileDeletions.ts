@@ -9,4 +9,4 @@ export const fileDeletionsTable = pgTable("file_deletions", {
   objectName: text("object_name").primaryKey(),
   requestedByAuthUserId: text("requested_by_auth_user_id").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();

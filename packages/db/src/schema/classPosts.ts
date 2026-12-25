@@ -44,7 +44,7 @@ export const classPostsTable = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("class_posts_class_idx").on(t.classId, t.createdAt)],
-);
+).enableRLS();
 
 /**
  * Conferme di lettura: il docente sa chi ha visto l'avviso e chi no.
@@ -62,7 +62,7 @@ export const classPostReadsTable = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("class_post_reads_unique").on(t.postId, t.authUserId)],
-);
+).enableRLS();
 
 /**
  * Domande e risposte sotto un avviso. Rispondono le persone: qui l'assistente
@@ -79,7 +79,7 @@ export const classPostCommentsTable = pgTable("class_post_comments", {
   authorRole: text("author_role").notNull(),
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertClassPostSchema = createInsertSchema(classPostsTable).omit({
   id: true,

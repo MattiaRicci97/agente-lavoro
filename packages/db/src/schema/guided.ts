@@ -28,7 +28,7 @@ export const guidedActivitiesTable = pgTable("guided_activities", {
   /** Entro quando (YYYY-MM-DD); null = senza scadenza. */
   dueDate: text("due_date"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 /** I materiali dentro cui l'assistente puo' cercare per questa attivita'. */
 export const guidedActivityMaterialsTable = pgTable(
@@ -42,7 +42,7 @@ export const guidedActivityMaterialsTable = pgTable(
       .references(() => materialsTable.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.activityId, t.materialId] })],
-);
+).enableRLS();
 
 /** Gli obiettivi della mappa che l'attivita' allena (facoltativi). */
 export const guidedActivityObjectivesTable = pgTable(
@@ -56,7 +56,7 @@ export const guidedActivityObjectivesTable = pgTable(
       .references(() => learningObjectivesTable.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.activityId, t.objectiveId] })],
-);
+).enableRLS();
 
 export type GuidedSignalLevel = "sicuro" | "incerto";
 
@@ -83,7 +83,7 @@ export const guidedActivitySessionsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("guided_activity_sessions_unique").on(t.activityId, t.studentId)],
-);
+).enableRLS();
 
 export type GuidedActivity = typeof guidedActivitiesTable.$inferSelect;
 export type GuidedActivitySession = typeof guidedActivitySessionsTable.$inferSelect;

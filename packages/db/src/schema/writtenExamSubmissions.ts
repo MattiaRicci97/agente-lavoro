@@ -55,7 +55,7 @@ export const writtenExamSubmissionsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("written_exam_submissions_unique").on(t.examId, t.authUserId)],
-);
+).enableRLS();
 
 export const insertWrittenExamSubmissionSchema = createInsertSchema(writtenExamSubmissionsTable).omit({
   id: true,

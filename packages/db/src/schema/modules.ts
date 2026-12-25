@@ -10,7 +10,7 @@ export const modulesTable = pgTable("modules", {
   description: text("description").notNull(),
   category: text("category").notNull(),
   priceLabel: text("price_label").notNull(),
-});
+}).enableRLS();
 
 export const insertModuleSchema = createInsertSchema(modulesTable).omit({ id: true });
 export type InsertModuleRecord = z.infer<typeof insertModuleSchema>;
@@ -30,7 +30,7 @@ export const institutionModulesTable = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (table) => [unique().on(table.institutionId, table.moduleId)],
-);
+).enableRLS();
 
 export const insertInstitutionModuleSchema = createInsertSchema(institutionModulesTable).omit({
   id: true,

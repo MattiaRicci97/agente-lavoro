@@ -49,7 +49,7 @@ export const oralSessionsTable = pgTable("oral_sessions", {
     onDelete: "set null",
   }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertOralSessionSchema = createInsertSchema(oralSessionsTable).omit({
   id: true,

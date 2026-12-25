@@ -29,6 +29,6 @@ export const materialToolsTable = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("material_tools_unique").on(t.materialId, t.kind)],
-);
+).enableRLS();
 
 export type MaterialTool = typeof materialToolsTable.$inferSelect;

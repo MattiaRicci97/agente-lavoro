@@ -15,7 +15,7 @@ export const classesTable = pgTable("classes", {
   teacherName: text("teacher_name").notNull(),
   joinCode: text("join_code").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertClassSchema = createInsertSchema(classesTable).omit({
   id: true,

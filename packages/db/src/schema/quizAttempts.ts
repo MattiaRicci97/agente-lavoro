@@ -27,7 +27,7 @@ export const quizAttemptsTable = pgTable("quiz_attempts", {
   /** Durata della sessione in secondi (misurata dal client). */
   durationSeconds: integer("duration_seconds"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertQuizAttemptSchema = createInsertSchema(quizAttemptsTable).omit({
   id: true,

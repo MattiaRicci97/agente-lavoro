@@ -18,7 +18,7 @@ export const examDatesTable = pgTable("exam_dates", {
   subject: text("subject").notNull(),
   examDate: date("exam_date", { mode: "string" }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertExamDateSchema = createInsertSchema(examDatesTable).omit({
   id: true,

@@ -13,6 +13,6 @@ export const deviceTokensTable = pgTable("device_tokens", {
   platform: text("platform").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export type DeviceToken = typeof deviceTokensTable.$inferSelect;

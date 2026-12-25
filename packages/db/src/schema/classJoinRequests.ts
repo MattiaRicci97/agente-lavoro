@@ -17,7 +17,7 @@ export const classJoinRequestsTable = pgTable("class_join_requests", {
   studentId: integer("student_id").references(() => studentsTable.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
-});
+}).enableRLS();
 
 export const insertClassJoinRequestSchema = createInsertSchema(classJoinRequestsTable).omit({
   id: true,

@@ -11,7 +11,7 @@ export const oralMessagesTable = pgTable("oral_messages", {
   role: text("role").notNull(),
   content: text("content").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertOralMessageSchema = createInsertSchema(oralMessagesTable).omit({
   id: true,

@@ -67,7 +67,7 @@ export const learningObjectivesTable = pgTable(
       .on(t.institutionId, t.subject, t.gradeLevel, t.code)
       .where(sql`${t.institutionId} IS NOT NULL`),
   ],
-);
+).enableRLS();
 
 /** Propedeuticita': per affrontare `objective_id` serve `requires_objective_id`. */
 export const learningObjectivePrerequisitesTable = pgTable(
@@ -81,7 +81,7 @@ export const learningObjectivePrerequisitesTable = pgTable(
       .references(() => learningObjectivesTable.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.objectiveId, t.requiresObjectiveId] })],
-);
+).enableRLS();
 
 /**
  * Adattamento di un obiettivo del catalogo base da parte di un istituto.
@@ -108,7 +108,7 @@ export const institutionObjectiveOverridesTable = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("institution_objective_overrides_unique").on(t.institutionId, t.objectiveId)],
-);
+).enableRLS();
 
 /** Quali obiettivi copre un materiale. Sostituisce il testo libero curriculum_topic. */
 export const materialObjectivesTable = pgTable(
@@ -124,7 +124,7 @@ export const materialObjectivesTable = pgTable(
     source: text("source").notNull().default("docente"),
   },
   (t) => [primaryKey({ columns: [t.materialId, t.objectiveId] })],
-);
+).enableRLS();
 
 export const insertLearningObjectiveSchema = createInsertSchema(learningObjectivesTable).omit({
   id: true,

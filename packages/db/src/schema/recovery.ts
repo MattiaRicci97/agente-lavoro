@@ -40,7 +40,7 @@ export const recoverySetsTable = pgTable("recovery_sets", {
   /** La verifica di riscontro assegnata, che chiude il ciclo. */
   followupExamId: integer("followup_exam_id").references(() => writtenExamsTable.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 /** Le correzioni firmate da cui il set prende le diagnosi. */
 export const recoverySetSourcesTable = pgTable(
@@ -53,7 +53,7 @@ export const recoverySetSourcesTable = pgTable(
     sourceId: integer("source_id").notNull(),
   },
   (t) => [primaryKey({ columns: [t.recoverySetId, t.sourceKind, t.sourceId] })],
-);
+).enableRLS();
 
 /** Le domande di richiamo del set: bozza dell'assistente, testo del docente. */
 export const recoveryQuestionsTable = pgTable("recovery_questions", {
@@ -71,7 +71,7 @@ export const recoveryQuestionsTable = pgTable("recovery_questions", {
   /** "ai" | "docente" */
   authorType: text("author_type").notNull().default("ai"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 /** Un richiamo per uno studente: un obiettivo, un giro, una data. */
 export const recoveryItemsTable = pgTable("recovery_items", {
@@ -95,7 +95,7 @@ export const recoveryItemsTable = pgTable("recovery_items", {
   result: text("result"),
   completedAt: timestamp("completed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 /** Avvisi personali nell'area Studio (non sono post di bacheca: riguardano un solo studente). */
 export const studentNoticesTable = pgTable("student_notices", {
@@ -109,7 +109,7 @@ export const studentNoticesTable = pgTable("student_notices", {
   link: text("link"),
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export type RecoverySet = typeof recoverySetsTable.$inferSelect;
 export type RecoveryQuestion = typeof recoveryQuestionsTable.$inferSelect;
@@ -137,5 +137,5 @@ export const recoveryActivitiesTable = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("recovery_activities_unique").on(t.classId, t.objectiveId)],
-);
+).enableRLS();
 export type RecoveryActivity = typeof recoveryActivitiesTable.$inferSelect;

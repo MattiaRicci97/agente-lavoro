@@ -17,7 +17,7 @@ export const reviewItemsTable = pgTable("review_items", {
   dueDate: date("due_date", { mode: "string" }).notNull(),
   status: text("status").notNull().default("da_fare"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertReviewItemSchema = createInsertSchema(reviewItemsTable).omit({
   id: true,

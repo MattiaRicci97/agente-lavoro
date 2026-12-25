@@ -29,7 +29,7 @@ export const institutionsTable = pgTable("institutions", {
   /** Riferimento contratto/ordine, a uso interno. */
   licenseNotes: text("license_notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertInstitutionSchema = createInsertSchema(institutionsTable).omit({
   id: true,

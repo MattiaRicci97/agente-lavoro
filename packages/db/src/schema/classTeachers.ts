@@ -32,7 +32,7 @@ export const classTeachersTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("class_teachers_unique").on(t.classId, t.teacherId)],
-);
+).enableRLS();
 
 export const insertClassTeacherSchema = createInsertSchema(classTeachersTable).omit({
   id: true,

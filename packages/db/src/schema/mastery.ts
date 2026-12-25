@@ -36,7 +36,7 @@ export const masteryEventsTable = pgTable("mastery_events", {
   sourceKind: text("source_kind").notNull(),
   sourceId: integer("source_id").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const masteryStatesTable = pgTable(
   "mastery_states",
@@ -59,7 +59,7 @@ export const masteryStatesTable = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("mastery_states_unique").on(t.studentId, t.objectiveId)],
-);
+).enableRLS();
 
 export type MasteryEvent = typeof masteryEventsTable.$inferSelect;
 export type MasteryStateRow = typeof masteryStatesTable.$inferSelect;

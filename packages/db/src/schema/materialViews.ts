@@ -21,6 +21,6 @@ export const materialViewsTable = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("material_views_unique").on(t.materialId, t.studentId)],
-);
+).enableRLS();
 
 export type MaterialView = typeof materialViewsTable.$inferSelect;

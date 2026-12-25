@@ -60,7 +60,7 @@ export const writtenExamsTable = pgTable("written_exams", {
   feedback: text("feedback"),
   status: text("status").notNull().default("da_svolgere"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertWrittenExamSchema = createInsertSchema(writtenExamsTable).omit({
   id: true,

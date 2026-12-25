@@ -22,7 +22,7 @@ export const studentNotesTable = pgTable("student_notes", {
     .references(() => teachersTable.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertStudentNoteSchema = createInsertSchema(studentNotesTable).omit({
   id: true,

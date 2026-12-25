@@ -15,7 +15,7 @@ export const courseChunksTable = pgTable("course_chunks", {
     .references(() => materialsTable.id, { onDelete: "cascade" }),
   ord: integer("ord").notNull(),
   content: text("content").notNull(),
-});
+}).enableRLS();
 
 export interface StudyPlanStep {
   title: string;
@@ -44,7 +44,7 @@ export const studyPlansTable = pgTable("study_plans", {
   topic: text("topic").notNull(),
   plan: jsonb("plan").$type<StudyPlanContent>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export type CourseChunk = typeof courseChunksTable.$inferSelect;
 export type StudyPlan = typeof studyPlansTable.$inferSelect;

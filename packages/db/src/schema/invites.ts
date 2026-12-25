@@ -42,7 +42,7 @@ export const invitesTable = pgTable("invites", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertInviteSchema = createInsertSchema(invitesTable).omit({
   id: true,

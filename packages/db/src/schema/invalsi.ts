@@ -29,7 +29,7 @@ export const invalsiTestsTable = pgTable("invalsi_tests", {
   status: text("status").notNull().default("bozza"),
   publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const invalsiItemsTable = pgTable("invalsi_items", {
   id: serial("id").primaryKey(),
@@ -47,7 +47,7 @@ export const invalsiItemsTable = pgTable("invalsi_items", {
   area: text("area").notNull().default(""),
   /** "ai" | "docente" */
   authorType: text("author_type").notNull().default("ai"),
-});
+}).enableRLS();
 
 /** Lo svolgimento di uno studente: uno solo per prova. */
 export const invalsiAttemptsTable = pgTable(
@@ -67,7 +67,7 @@ export const invalsiAttemptsTable = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("invalsi_attempts_unique").on(t.testId, t.studentId)],
-);
+).enableRLS();
 
 export type InvalsiTest = typeof invalsiTestsTable.$inferSelect;
 export type InvalsiItem = typeof invalsiItemsTable.$inferSelect;

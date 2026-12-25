@@ -20,7 +20,7 @@ export const moduleLessonsTable = pgTable(
     minutes: integer("minutes").notNull().default(5),
   },
   (table) => [unique().on(table.moduleKey, table.ord)],
-);
+).enableRLS();
 
 /** Domande a scelta multipla di fine lezione (seedate, nessun costo AI). */
 export const moduleQuestionsTable = pgTable("module_questions", {
@@ -32,7 +32,7 @@ export const moduleQuestionsTable = pgTable("module_questions", {
   options: jsonb("options").$type<string[]>().notNull(),
   correctIndex: integer("correct_index").notNull(),
   explanation: text("explanation").notNull(),
-});
+}).enableRLS();
 
 /** Avanzamento dello studente sulle lezioni dei moduli. */
 export const moduleLessonProgressTable = pgTable(
@@ -48,7 +48,7 @@ export const moduleLessonProgressTable = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique().on(table.lessonId, table.authUserId)],
-);
+).enableRLS();
 
 export const insertModuleLessonSchema = createInsertSchema(moduleLessonsTable).omit({ id: true });
 export type ModuleLesson = typeof moduleLessonsTable.$inferSelect;

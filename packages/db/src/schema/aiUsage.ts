@@ -18,6 +18,6 @@ export const aiUsageTable = pgTable(
     costMicros: bigint("cost_micros", { mode: "number" }).notNull().default(0),
   },
   (t) => [unique("ai_usage_day_user").on(t.day, t.authUserId)],
-);
+).enableRLS();
 
 export type AiUsage = typeof aiUsageTable.$inferSelect;

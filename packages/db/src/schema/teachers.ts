@@ -21,7 +21,7 @@ export const teachersTable = pgTable("teachers", {
   /** Istituti/università dove il docente insegna, con contratto per ciascuno. */
   teachingPlaces: jsonb("teaching_places").$type<TeachingPlace[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertTeacherSchema = createInsertSchema(teachersTable).omit({
   id: true,

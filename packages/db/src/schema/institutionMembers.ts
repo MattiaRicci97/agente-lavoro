@@ -22,6 +22,6 @@ export const institutionMembersTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("institution_members_unique").on(t.institutionId, t.teacherId)],
-);
+).enableRLS();
 
 export type InstitutionMember = typeof institutionMembersTable.$inferSelect;

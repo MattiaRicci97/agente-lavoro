@@ -17,7 +17,7 @@ export const studentsTable = pgTable("students", {
   name: text("name").notNull(),
   besDsa: boolean("bes_dsa").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex("students_class_user_idx").on(t.classId, t.authUserId)]);
+}, (t) => [uniqueIndex("students_class_user_idx").on(t.classId, t.authUserId)]).enableRLS();
 
 export const insertStudentSchema = createInsertSchema(studentsTable).omit({
   id: true,

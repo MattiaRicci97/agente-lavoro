@@ -43,7 +43,7 @@ export const questionsTable = pgTable("questions", {
    */
   hintsStatus: text("hints_status").notNull().default("approvati"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export const insertQuestionSchema = createInsertSchema(questionsTable).omit({
   id: true,

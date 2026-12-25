@@ -53,7 +53,7 @@ export const diagnosisItemsTable = pgTable("diagnosis_items", {
   }),
   validatedAt: timestamp("validated_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}).enableRLS();
 
 export type DiagnosisItem = typeof diagnosisItemsTable.$inferSelect;
 export type InsertDiagnosisItem = typeof diagnosisItemsTable.$inferInsert;
