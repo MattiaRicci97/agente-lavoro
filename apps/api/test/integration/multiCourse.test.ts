@@ -155,6 +155,18 @@ describe.skipIf(!DB_URL)("Uno studente in piu' corsi", () => {
     expect(await practice(eco)).toMatchObject({ attempts: 2, accuracyPercent: 90 });
   });
 
+  it("due compagni con lo stesso nome hanno ciascuno la propria scheda", async () => {
+    const twin = `mc-omonima-${run}`;
+    const sid = await id(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${eco.cls}, ${twin}, 'Anna Neri') RETURNING id`);
+    expect(await get(`/students/${sid}/registro`, eco.token)).toMatchObject({ entries: [], average: null, practice: { attempts: 0 } });
+    // Una prova che ricorda solo il nome si trova ancora.
+    const old = await id(sql`INSERT INTO quiz_attempts (material_id, class_id, student_name, score, total, graded_answers)
+      VALUES (${eco.material}, ${eco.cls}, 'Anna Neri', 5, 10, '[]') RETURNING id`);
+    expect(await get(`/students/${sid}/registro`, eco.token)).toMatchObject({ practice: { attempts: 1 } });
+    await db.execute(sql`DELETE FROM quiz_attempts WHERE id = ${old}`);
+    await db.execute(sql`DELETE FROM students WHERE id = ${sid}`);
+  });
+
   it("una foto senza corso non finisce al docente sbagliato", async () => {
     const photo = { imageObjectPath: `/objects/uploads/${uid}/3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b/f.jpg`, fileName: "f.jpg", subject: "Altro" };
     const res = await h.api(`/photo-corrections`, { method: "POST", token: anna, json: photo });

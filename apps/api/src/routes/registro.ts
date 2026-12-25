@@ -1,6 +1,6 @@
 import { todayInItaly } from "../lib/today";
 import { Router, type IRouter } from "express";
-import { eq, and, or, inArray, desc } from "drizzle-orm";
+import { eq, and, or, inArray, isNull, desc } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -126,24 +126,21 @@ export async function signedEntriesByStudent(
   const userIds = roster.map((s) => s.authUserId).filter((x): x is string => !!x);
   const names = roster.map((s) => s.name);
 
-  /** A chi appartiene una prova: prima l'utente, poi il nome dentro la classe. */
+  /** A chi appartiene una prova: all'utente o, solo se non e' indicato, al nome dentro la classe. */
   const byUserAndClass = new Map(roster.filter((s) => s.authUserId).map((s) => [`${s.classId}|${s.authUserId}`, s.id]));
   const byNameAndClass = new Map(roster.map((s) => [`${s.classId}|${s.name}`, s.id]));
   const owner = (authUserId: string | null, name: string, classId: number | null): number | null => {
     // Chi segue piu' corsi ha voti in ciascuno: qui entrano solo quelli presi in
     // questa classe. Una prova senza corso non entra in nessun registro.
     if (classId === null) return null;
-    if (authUserId) {
-      const byId = byUserAndClass.get(`${classId}|${authUserId}`);
-      if (byId !== undefined) return byId;
-    }
+    if (authUserId) return byUserAndClass.get(`${classId}|${authUserId}`) ?? null;
     return byNameAndClass.get(`${classId}|${name}`) ?? null;
   };
 
   // Un solo filtro per tabella: le prove delle classi in esame, dell'utente o
   // (per le righe piu' vecchie senza utente) con quel nome.
   const scope = (userCol: any, nameCol: any, classCol: any) =>
-    and(inArray(classCol, classIds), or(inArray(userCol, userIds), inArray(nameCol, names)))!;
+    and(inArray(classCol, classIds), or(inArray(userCol, userIds), and(isNull(userCol), inArray(nameCol, names))))!;
 
   const push = (studentId: number | null, entry: RegistroEntry) => {
     if (studentId === null) return;
@@ -353,7 +350,7 @@ router.get("/students/:id/registro", requireTeacher, async (req, res): Promise<v
         eq(quizAttemptsTable.classId, student.classId),
         or(
           student.authUserId ? eq(quizAttemptsTable.authUserId, student.authUserId) : undefined,
-          eq(quizAttemptsTable.studentName, student.name),
+          and(isNull(quizAttemptsTable.authUserId), eq(quizAttemptsTable.studentName, student.name)),
         ),
       ),
     )
