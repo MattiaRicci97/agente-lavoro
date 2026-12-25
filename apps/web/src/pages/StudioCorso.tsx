@@ -151,7 +151,8 @@ export default function StudioCorso() {
   const oral = useMutation({
     mutationFn: (t: string) =>
       post<{ materialId: number; topic: string }>("/api/courses/oral-target", { classId: course!.classId, subject: course!.subject, topic: t }),
-    onSuccess: (data) => setLocation(`/studio/material/${data.materialId}/orale?argomento=${encodeURIComponent(data.topic)}`),
+    onSuccess: (data) =>
+      setLocation(`/studio/material/${data.materialId}/orale?argomento=${encodeURIComponent(data.topic)}&corso=${course!.classId}`),
     onError,
   });
 

@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { CoursePicker, useDeliveryCourse } from "@/components/CoursePicker";
 import { ArrowLeft, Loader2, FileText, CalendarClock, Hourglass, CheckCircle2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -45,6 +46,8 @@ interface Assignment {
   createdAt: string;
   isFollowup?: boolean;
   rubric?: RubricCriterion[] | null;
+  /** I corsi dello studente a cui puo' consegnarlo. */
+  classIds: number[];
   mySubmission: MySubmission | null;
 }
 
@@ -130,6 +133,10 @@ export default function StudioScritto() {
       customFetch<Assignment[]>(`/api/materials/${materialId}/written-exams`, { responseType: "json" }),
   });
 
+  const list = assignments ?? [];
+  const selected = list.find((a) => a.id === selectedExamId) ?? null;
+  const course = useDeliveryCourse(materialId, selected?.classIds);
+
   const submit = useMutation({
     mutationFn: async (examId: number) => {
       // Un'esposizione a voce: prima si carica la registrazione, poi si consegna.
@@ -142,7 +149,7 @@ export default function StudioScritto() {
       return customFetch(`/api/written-exams/${examId}/submit`, {
         method: "POST",
         responseType: "json",
-        body: JSON.stringify({ studentAnswer: answer, ...(audio ?? {}) }),
+        body: JSON.stringify({ studentAnswer: answer, classId: course.classId, ...(audio ?? {}) }),
       });
     },
     onSuccess: () => {
@@ -154,12 +161,17 @@ export default function StudioScritto() {
         description: "Ora tocca al tuo docente: riceverai il voto quando lo avrà corretto.",
       });
     },
-    onError: (err: any) =>
+    onError: (err: any) => {
+      if (err?.status === 400) {
+        course.refresh();
+        queryClient.invalidateQueries({ queryKey: assignmentsKey });
+      }
       toast({
         title: "Consegna non riuscita",
         description: err?.data?.error ?? "Riprova tra un momento.",
         variant: "destructive",
-      }),
+      });
+    },
   });
 
   if (materialLoading || examsLoading) {
@@ -171,9 +183,6 @@ export default function StudioScritto() {
   }
 
   if (!material) return null;
-
-  const list = assignments ?? [];
-  const selected = list.find((a) => a.id === selectedExamId) ?? null;
 
   return (
     <StudentLayout>
@@ -307,6 +316,15 @@ export default function StudioScritto() {
               </>
             ) : (
               <>
+                {course.needed && (
+                  <CoursePicker
+                    action="consegni questo compito"
+                    options={course.options}
+                    value={course.classId}
+                    onChange={course.onChange}
+                    hint="Si consegna una volta sola, a un docente solo."
+                  />
+                )}
                 {isSpokenAssignment(selected.examType) ? (
                   <div className="space-y-2">
                     <AudioRecorder value={recording} onChange={setRecording} />
@@ -345,9 +363,10 @@ export default function StudioScritto() {
                         });
                         return;
                       }
+                      if (!course.confirm(true)) return;
                       submit.mutate(selected.id);
                     }}
-                    disabled={submit.isPending || isUploading}
+                    disabled={submit.isPending || isUploading || course.isLoading}
                   >
                     {submit.isPending ? (
                       <>

@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Loader2, CheckCircle2, XCircle, Target } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HintLadder } from "@/components/HintLadder";
+import { CoursePicker, useDeliveryCourse } from "@/components/CoursePicker";
 
 interface QuizSetQuestion {
   id: number;
@@ -56,15 +57,17 @@ export default function StudioQuiz() {
     enabled: !!materialId,
   });
 
+  const course = useDeliveryCourse(materialId, material?.classIds);
   const questions = quizSet?.questions ?? [];
 
   const handleStart = () => {
+    if (!course.confirm()) return;
     startedAtRef.current = Date.now();
     setIsStarted(true);
   };
 
   const handleSubmit = async () => {
-    if (!questions.length) return;
+    if (!questions.length || !course.confirm(true)) return;
     setSubmitting(true);
 
     const durationSeconds = startedAtRef.current
@@ -79,12 +82,18 @@ export default function StudioQuiz() {
           studentName,
           answers: questions.map((q) => ({ questionId: q.id, answerText: answers[q.id] || "" })),
           durationSeconds,
+          classId: course.classId,
         }),
       });
       setResult(data);
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch {
-      toast({ title: "Errore", description: "Impossibile valutare il quiz.", variant: "destructive" });
+    } catch (err: any) {
+      if (err?.status === 400) course.refresh();
+      toast({
+        title: "Quiz non consegnato",
+        description: `${err?.data?.error ?? "Impossibile valutare il quiz. Riprova."} Le tue risposte sono ancora qui.`,
+        variant: "destructive",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -189,13 +198,17 @@ export default function StudioQuiz() {
                 )}
               </div>
 
+              {course.needed && (
+                <CoursePicker action="mandi questo quiz" options={course.options} value={course.classId} onChange={course.onChange} />
+              )}
+
               <Button
                 className="w-full bg-secondary hover:bg-secondary/90 text-secondary-foreground"
                 size="lg"
                 onClick={handleStart}
-                disabled={!studentName}
+                disabled={!studentName || course.isLoading}
               >
-                {studentName ? "Inizia Esercitazione" : "Caricamento..."}
+                {studentName && !course.isLoading ? "Inizia Esercitazione" : "Caricamento..."}
               </Button>
             </CardContent>
           </Card>
@@ -245,7 +258,12 @@ export default function StudioQuiz() {
           ))}
         </div>
 
-        <div className="flex justify-end pt-8 border-t">
+        <div className="flex flex-col gap-4 pt-8 border-t sm:flex-row sm:items-end sm:justify-between">
+          <div className="sm:w-80">
+            {course.needed && (
+              <CoursePicker action="mandi questo quiz" options={course.options} value={course.classId} onChange={course.onChange} />
+            )}
+          </div>
           <Button
             size="lg"
             className="px-8 bg-secondary hover:bg-secondary/90 text-secondary-foreground"
