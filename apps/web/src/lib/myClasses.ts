@@ -19,9 +19,9 @@ export const MY_CLASSES_KEY = ["myClasses"];
  * ogni pagina. Se e' cambiato si rileggono anche i materiali, altrimenti il
  * corso nuovo sembrerebbe vuoto.
  */
-export function useMyClasses(): MyClass[] {
+export function useMyClassesQuery(): { classes: MyClass[]; isLoading: boolean } {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: MY_CLASSES_KEY,
     staleTime: 0,
     queryFn: async () => {
@@ -33,7 +33,11 @@ export function useMyClasses(): MyClass[] {
       return now;
     },
   });
-  return data?.classes ?? [];
+  return { classes: data?.classes ?? [], isLoading };
+}
+
+export function useMyClasses(): MyClass[] {
+  return useMyClassesQuery().classes;
 }
 
 const ids = (classes: MyClass[]) => classes.map((c) => c.classId).sort((a, b) => a - b).join();

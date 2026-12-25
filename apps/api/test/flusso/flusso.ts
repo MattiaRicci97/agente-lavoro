@@ -37,8 +37,8 @@ const { db } = await import("@sillabo/db");
 const id = async (q: ReturnType<typeof sql>) => ((await db.execute(q)).rows[0] as { id: number }).id;
 const run = `${Date.now()}`;
 
-// Il "modello" sa fare una cosa sola: dare per buone le risposte del quiz.
-h.anthropicReplies(() => JSON.stringify({ correct: true, feedback: "Risposta corretta." }));
+// Il "modello" da' per buone le risposte del quiz, fa sempre la stessa domanda e propone sempre lo stesso voto.
+h.anthropicReplies(() => JSON.stringify({ correct: true, feedback: "Risposta corretta.", reply: "Che cosa accade alla domanda se il prezzo sale?", finished: false, grade: 7, diagnosis: [] }));
 
 // --- sito statico + inoltro delle chiamate all'API
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/json" };
@@ -206,8 +206,9 @@ await step("La foto di un compito chiede a quale corso consegnare", async () => 
   await a.page.goto(`${base}/studio/foto`);
   await a.page.getByLabel(/A quale corso/).selectOption({ label: "Diritto — Docente Diritto" });
 }, a.page);
+let shared = 0;
 await step("Il materiale collegato alla foto decide i corsi proponibili", async () => {
-  const shared = await id(sql`INSERT INTO materials (teacher_id, title, subject, grade_level, content)
+  shared = await id(sql`INSERT INTO materials (teacher_id, title, subject, grade_level, content)
     VALUES (${eco.teacher}, 'Appunti comuni', 'Economia', '2° anno', 'Il contratto e il mercato.') RETURNING id`);
   await db.execute(sql`INSERT INTO material_classes (material_id, class_id) VALUES (${shared}, ${eco.cls.id}), (${shared}, ${dir.cls.id})`);
   await a.page.goto(`${base}/studio/foto`);
@@ -242,6 +243,100 @@ await step("La pratica non diventa un voto, e resta nel suo corso", async () => 
   }
   const { rows } = await db.execute(sql`SELECT class_id FROM quiz_attempts WHERE auth_user_id = ${anna.id}`);
   if (rows.length !== 1 || rows[0].class_id !== eco.cls.id) problem(`il quiz e' finito nella classe ${JSON.stringify(rows)}`);
+});
+/** Dal menu alla prova su "Appunti comuni", che e' in due corsi: Economia (il primo) e Diritto. */
+const openShared = async (link: string) => {
+  await menu("/studio");
+  await a.page.locator(`a[href="/studio/material/${shared}/${link}"]`).first().click();
+};
+const pickCourse = async (what: string, shot: string, blocked?: () => Promise<void>) => {
+  const course = a.page.getByLabel(/A quale corso/);
+  await course.waitFor();
+  if ((await course.inputValue()) !== "") problem(`${what}: un corso e' gia' scelto`);
+  await blocked?.();
+  await a.page.getByText("Manca il corso").first().waitFor();
+  for (const [device, viewport] of [["telefono", { width: 390, height: 844 }], ["computer", { width: 1280, height: 900 }]] as const) {
+    await a.page.setViewportSize(viewport);
+    const over: number = await a.page.evaluate("document.documentElement.scrollWidth - window.innerWidth");
+    if (over > 2) problem(`${what}, ${device}: la pagina scorre di lato di ${over}px`);
+    await a.page.screenshot({ path: path.join(OUT, `scelta-corso-${shot}-${device}.png`), fullPage: true });
+  }
+  await course.selectOption({ label: "Diritto — Docente Diritto" });
+};
+const arrivedAt = async (what: string, table: string) => {
+  const { rows } = await db.execute(sql`SELECT t.class_id FROM ${sql.raw(table)} WHERE t.auth_user_id = ${anna.id} AND m.id = ${shared}`);
+  if (rows.length !== 1 || rows[0].class_id !== dir.cls.id) problem(`${what}: arrivato a ${JSON.stringify(rows)}, atteso ${dir.cls.id}`);
+};
+await step("Un quiz su un materiale di due corsi va a quello scelto", async () => {
+  await db.execute(sql`INSERT INTO questions (material_id, question, answer, topic, difficulty) VALUES (${shared}, 'Che cos''e'' un contratto?', 'Un accordo', 'Contratto', 'medio')`);
+  await openShared("quiz");
+  const start = a.page.getByRole("button", { name: "Inizia Esercitazione" });
+  await pickCourse("quiz", "quiz", () => start.click());
+  await start.click();
+  await a.page.getByPlaceholder("Scrivi la tua risposta qui...").first().fill("Un accordo fra due parti");
+  await a.page.getByRole("button", { name: "Consegna Quiz" }).click();
+  await a.page.getByText("Quiz Completato!").waitFor();
+  await arrivedAt("quiz", "quiz_attempts t JOIN materials m ON m.id = t.material_id");
+}, a.page);
+await step("Un'interrogazione su un materiale di due corsi va a quello scelto", async () => {
+  await openShared("orale");
+  const start = a.page.getByRole("button", { name: /Siediti alla cattedra/ });
+  await pickCourse("interrogazione", "orale", () => start.click());
+  await start.click();
+  await a.page.getByText("Che cosa accade alla domanda se il prezzo sale?").waitFor();
+  await arrivedAt("interrogazione", "oral_sessions t JOIN materials m ON m.id = t.material_id");
+}, a.page);
+await step("Dalla chat di un corso l'interrogazione e' gia' di quel corso", async () => {
+  await a.page.goto(`${base}/studio/material/${shared}/orale?argomento=contratto&corso=${dir.cls.id}`);
+  await a.page.getByText("Vale per Diritto, da cui sei partito.").waitFor();
+  if (await a.page.getByLabel(/A quale corso/).count()) problem("chiede di nuovo il corso");
+}, a.page);
+await step("Un compito su un materiale di due corsi va a quello scelto, senza perdere il testo", async () => {
+  await db.execute(sql`INSERT INTO written_exams (material_id, exam_type, prompt, assigned_by_teacher_id, status) VALUES (${shared}, 'problema', 'Spiega che cos''e'' un contratto.', ${eco.teacher}, 'assegnato')`);
+  await openShared("scritto");
+  await a.page.getByText("Spiega che cos'e' un contratto.").click();
+  const text = a.page.getByPlaceholder("Scrivi qui il tuo svolgimento...");
+  const send = a.page.getByRole("button", { name: "Consegna il compito" });
+  await text.fill("Il contratto e' un accordo.");
+  await pickCourse("compito", "scritto", () => send.click());
+  if ((await text.inputValue()) !== "Il contratto e' un accordo.") problem("il testo scritto e' andato perso");
+  await send.click();
+  await a.page.getByText("Consegnato, in attesa del tuo docente").waitFor();
+  await arrivedAt("compito", "written_exam_submissions t JOIN written_exams e ON e.id = t.exam_id JOIN materials m ON m.id = e.material_id");
+}, a.page);
+await step("Il docente dell'altro corso vede che la consegna non e' per lui", async () => {
+  await te.page.goto(`${base}/cattedra/material/${shared}`);
+  await te.page.getByText("0 consegne · 1 ad altri docenti").waitFor();
+  await te.page.getByText("1 studente l'ha già consegnato a un altro docente").waitFor();
+  await te.page.screenshot({ path: path.join(OUT, "compito-altro-docente.png"), fullPage: true });
+}, te.page);
+await step("Se il materiale arriva in una seconda classe a quiz iniziato, si sceglie senza perdere le risposte", async () => {
+  const uno = await course("scuola", "Storia");
+  const due = await course("scuola", "Arte", uno.inst);
+  teachers.push(uno.teacher, due.teacher);
+  insts.push(uno.inst);
+  const who = student("due-classi");
+  await db.execute(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${uno.cls.id}, ${who.id}, ${who.name}), (${due.cls.id}, ${who.id}, ${who.name})`);
+  const u = await openAs(who, true);
+  await u.page.goto(`${base}/studio/material/${uno.material}/quiz`);
+  await u.page.getByRole("button", { name: "Inizia Esercitazione" }).click();
+  const answer = u.page.getByPlaceholder("Scrivi la tua risposta qui...").first();
+  await answer.fill("La domanda diminuisce");
+  if (await u.page.getByLabel(/A quale classe/).count()) problem("chiede la classe quando e' una sola");
+  await db.execute(sql`INSERT INTO material_classes (material_id, class_id) VALUES (${uno.material}, ${due.cls.id})`);
+  const expected = problems.length;
+  await u.page.getByRole("button", { name: "Consegna Quiz" }).click();
+  await u.page.getByText(/Scegli la classe a cui mandare questa prova/).first().waitFor();
+  await u.page.getByLabel(/A quale classe/).selectOption({ label: "Arte — Docente Arte" });
+  // Il rifiuto del server qui e' il risultato giusto.
+  problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.includes("/quiz-attempts -> 400")));
+  await u.page.screenshot({ path: path.join(OUT, "scelta-classe-a-quiz-iniziato.png"), fullPage: true });
+  if ((await answer.inputValue()) !== "La domanda diminuisce") problem("le risposte sono andate perse");
+  await u.page.getByRole("button", { name: "Consegna Quiz" }).click();
+  await u.page.getByText("Quiz Completato!").waitFor();
+  const { rows } = await db.execute(sql`SELECT class_id FROM quiz_attempts WHERE auth_user_id = ${who.id}`);
+  if (rows.length !== 1 || rows[0].class_id !== due.cls.id) problem(`il quiz e' finito nella classe ${JSON.stringify(rows)}`);
+  await u.close();
 });
 await step("Un docente non apre il materiale del collega", async () => {
   const r = await h.api(`/materials/${eco.material}`, { token: dir.token });

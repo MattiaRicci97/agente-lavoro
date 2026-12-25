@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
+import { CoursePicker, useDeliveryCourse } from "@/components/CoursePicker";
 import { useSpeechToText, useTextToSpeech, speechSupported } from "@/hooks/use-voice";
 import { Send, User, Bot, Loader2, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 
@@ -23,7 +24,10 @@ export default function StudioOrale() {
   const materialId = parseInt(id || "0");
   const { toast } = useToast();
 
-  const topic = new URLSearchParams(window.location.search).get("argomento")?.trim() || null;
+  const search = new URLSearchParams(window.location.search);
+  const topic = search.get("argomento")?.trim() || null;
+  // Dalla chat di un corso, l'interrogazione e' di quel corso: e' li' che si e' cercato l'argomento.
+  const fromCourse = Number(search.get("corso")) || null;
   const [session, setSession] = useState<any>(null);
   const [currentMessage, setCurrentMessage] = useState("");
   const [voiceMode, setVoiceMode] = useState(true);
@@ -36,6 +40,9 @@ export default function StudioOrale() {
   const { data: material, isLoading: materialLoading } = useGetMaterial(materialId, {
     query: { enabled: !!materialId, queryKey: getGetMaterialQueryKey(materialId) },
   });
+
+  const course = useDeliveryCourse(materialId, material?.classIds, fromCourse);
+  const chosenInChat = fromCourse !== null && course.classId === fromCourse;
 
   const startSession = useStartOralSession();
   const replySession = useReplyToOralSession();
@@ -64,13 +71,21 @@ export default function StudioOrale() {
       toast({ title: "Attenzione", description: "Devi essere iscritto a una classe per iniziare.", variant: "destructive" });
       return;
     }
+    if (!course.confirm()) return;
     startSession.mutate(
       // Con un argomento (arrivando dalla chat del corso) l'interrogazione verte
       // sui passaggi di tutto il corso che ne parlano.
-      { id: materialId, data: { studentName, ...(topic ? { topic } : {}) } as { studentName: string } },
+      { id: materialId, data: { studentName, classId: course.classId, ...(topic ? { topic } : {}) } as { studentName: string } },
       {
         onSuccess: (data) => setSession(data),
-        onError: () => toast({ title: "Errore", description: "Impossibile avviare l'interrogazione.", variant: "destructive" }),
+        onError: (err: any) => {
+          if (err?.status === 400) course.refresh();
+          toast({
+            title: "Interrogazione non avviata",
+            description: err?.data?.error ?? "Riprova tra un momento.",
+            variant: "destructive",
+          });
+        },
       },
     );
   };
@@ -159,14 +174,23 @@ export default function StudioOrale() {
                   <Switch id="voiceMode" checked={voiceMode && support.tts} onCheckedChange={setVoiceMode} disabled={!support.tts} />
                 </div>
 
+                {course.needed &&
+                  (chosenInChat ? (
+                    <p className="text-sm text-muted-foreground">
+                      Vale per <strong className="text-foreground">{course.options.find((c) => c.classId === fromCourse)?.name}</strong>, da cui sei partito.
+                    </p>
+                  ) : (
+                    <CoursePicker action="mandi questa interrogazione" options={course.options} value={course.classId} onChange={course.onChange} />
+                  ))}
+
                 <Button
                   className="w-full bg-secondary hover:bg-secondary/90 text-secondary-foreground"
                   size="lg"
                   onClick={handleStart}
-                  disabled={startSession.isPending || !studentName}
+                  disabled={startSession.isPending || !studentName || course.isLoading}
                 >
                   {startSession.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {studentName ? `Siediti alla cattedra, ${studentName.split(" ")[0]}` : "Caricamento..."}
+                  {studentName && !course.isLoading ? `Siediti alla cattedra, ${studentName.split(" ")[0]}` : "Caricamento..."}
                 </Button>
               </div>
             </CardContent>

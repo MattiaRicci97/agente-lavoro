@@ -13,6 +13,7 @@ import {
 import { todayInItaly, addDaysTo } from "../lib/today";
 import { gradeQuizAnswer } from "../lib/ai";
 import { requireAuth, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { chooseCourse, enrolmentsForMaterial } from "../lib/deliveryCourse";
 import { enrolmentIds, teacherClassIds } from "../lib/classAccess";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
 import { teachersTable, materialObjectivesTable } from "@sillabo/db";
@@ -192,9 +193,14 @@ router.post("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promi
     return;
   }
 
-  const student = await findApprovedStudentForMaterial(req.authUserId!, material.id);
-  if (!student) {
+  const enrolments = await enrolmentsForMaterial(req.authUserId!, material.id);
+  if (!enrolments.length) {
     res.status(403).json({ error: "Non sei iscritto a una classe con accesso a questo materiale" });
+    return;
+  }
+  const { student, error } = await chooseCourse(req, enrolments);
+  if (!student) {
+    res.status(400).json({ error });
     return;
   }
   parsed.data.studentName = student.name;

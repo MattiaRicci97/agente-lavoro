@@ -5,6 +5,8 @@ import { DiagnosisSummary } from "@/components/DiagnosisSummary";
 import type { StudentDiagnosisRow } from "@/lib/diagnosis";
 import { useState, useRef } from "react";
 import { useMyClasses } from "@/lib/myClasses";
+import { useInstitutionProfile } from "@/lib/institutionProfile";
+import { CoursePicker } from "@/components/CoursePicker";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useListMaterials, customFetch } from "@sillabo/api-client-react";
@@ -65,6 +67,7 @@ export default function StudioFoto() {
   const [gradeLevel, setGradeLevel] = useState("");
   const [materialId, setMaterialId] = useState<number | null>(null);
   const classes = useMyClasses();
+  const { terms } = useInstitutionProfile();
   const [pickedClassId, setPickedClassId] = useState<number | null>(null);
   // Collegando un materiale si puo' consegnare solo ai corsi che lo usano. Se e'
   // uno solo e' gia' scelto; se sono di piu' decide lo studente.
@@ -140,7 +143,7 @@ export default function StudioFoto() {
       return;
     }
     if (classes.length > 1 && classId === null) {
-      toast({ title: "Manca il corso", description: "Scegli a quale corso consegnare il compito.", variant: "destructive" });
+      toast({ title: `Manca ${terms.group === "corso" ? "il corso" : "la classe"}`, description: `Scegli a quale ${terms.group} consegnare il compito.`, variant: "destructive" });
       return;
     }
     setSubmitting(true);
@@ -373,25 +376,13 @@ export default function StudioFoto() {
             )}
 
             {classes.length > 1 && (
-              <div className="space-y-2">
-                <Label htmlFor="course">A quale corso lo consegni? *</Label>
-                <select
-                  id="course"
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
-                  value={classId ?? ""}
-                  onChange={(e) => setPickedClassId(e.target.value ? Number(e.target.value) : null)}
-                >
-                  <option value="">Scegli il corso</option>
-                  {courses.map((c) => (
-                    <option key={c.classId} value={c.classId}>
-                      {c.name} — {c.teacherName}
-                    </option>
-                  ))}
-                </select>
-                {courses.length < classes.length && (
-                  <p className="text-xs text-muted-foreground">Qui trovi solo i corsi che usano il materiale collegato.</p>
-                )}
-              </div>
+              <CoursePicker
+                action="lo consegni"
+                options={courses}
+                value={classId}
+                onChange={setPickedClassId}
+                hint={courses.length < classes.length ? `Qui trovi solo ${terms.group === "corso" ? "i corsi" : "le classi"} che usano il materiale collegato.` : undefined}
+              />
             )}
 
             <div className="grid grid-cols-2 gap-3">

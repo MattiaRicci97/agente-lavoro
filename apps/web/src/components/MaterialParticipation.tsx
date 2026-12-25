@@ -12,6 +12,8 @@ interface Participation {
     dueDate: string | null;
     expected: number;
     submitted: number;
+    /** Hanno gia' consegnato questo compito a un altro docente. */
+    deliveredElsewhere: number;
     missing: Array<{ name: string; className: string }>;
   }>;
 }
@@ -78,12 +80,20 @@ export function MaterialParticipation({ materialId }: { materialId: number }) {
               )}
             </div>
             {a.missing.length === 0 ? (
-              <p className="mt-1 text-xs text-muted-foreground">{a.expected === 0 ? "Nessuno studente con un account in classe." : "Hanno consegnato tutti."}</p>
+              (a.expected > 0 || a.deliveredElsewhere === 0) && (
+                <p className="mt-1 text-xs text-muted-foreground">{a.expected === 0 ? "Nessuno studente con un account in classe." : "Hanno consegnato tutti."}</p>
+              )
             ) : (
               <>
                 <p className="mt-1 text-xs text-muted-foreground">Non hanno ancora consegnato:</p>
                 <Names names={a.missing.map((m) => (multi ? `${m.name} (${m.className})` : m.name))} />
               </>
+            )}
+            {a.deliveredElsewhere > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {a.deliveredElsewhere === 1 ? "1 studente l'ha già consegnato" : `${a.deliveredElsewhere} studenti l'hanno già consegnato`} a un altro
+                docente: si consegna una volta sola.
+              </p>
             )}
           </div>
         ))}

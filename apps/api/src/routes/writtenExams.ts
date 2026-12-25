@@ -1,7 +1,7 @@
 import { isOwnUpload } from "../lib/storage";
 import { isUniqueViolation } from "../lib/dbErrors";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, and, inArray, isNotNull, count } from "drizzle-orm";
+import { eq, desc, and, inArray, count } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -23,8 +23,10 @@ import {
   SPOKEN_ANSWER_PLACEHOLDER,
 } from "../lib/examTypes";
 import { parseRubric, parseRubricScores, weightedGrade, RubricError } from "../lib/rubric";
-import { requireAuth, requireTeacher, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { requireAuth, requireTeacher } from "../middlewares/auth";
+import { chooseCourse, enrolmentsForMaterial, type Enrolment } from "../lib/deliveryCourse";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
+import { teacherClassIds } from "../lib/classAccess";
 import { announceToClasses } from "../lib/classFeed";
 import { dropEvidenceForSources } from "../lib/mastery";
 import { recoveryRecipientIds, recoveryObjectiveIds } from "../lib/recovery";
@@ -94,6 +96,16 @@ async function examWithEditableRubric(
   return exam;
 }
 
+/**
+ * Fra le iscrizioni dello studente, quelle per cui il compito vale. Una verifica
+ * di riscontro appartiene al corso di quel recupero, e solo a chi l'ha ricevuto.
+ */
+async function enrolmentsForExam(exam: typeof writtenExamsTable.$inferSelect, enrolments: Enrolment[]): Promise<Enrolment[]> {
+  if (exam.recoverySetId === null) return enrolments;
+  const recipients = await recoveryRecipientIds(exam.recoverySetId);
+  return enrolments.filter((e) => recipients.includes(e.id));
+}
+
 /** Traccia del compito, senza i dati di consegna di nessuno. */
 function assignmentView(exam: typeof writtenExamsTable.$inferSelect) {
   return {
@@ -143,54 +155,51 @@ router.get("/materials/:id/written-exams", requireAuth, async (req, res): Promis
       return;
     }
 
-    // Una consegna senza corso non e' di nessun docente: non si conta.
-    const counts = await db
+    // Ogni docente conta le consegne arrivate alle sue classi. Le altre, anche
+    // senza classe, non sono sue ma tengono comunque bloccata la traccia.
+    const mine = new Set(await teacherClassIds(teacher.id));
+    const submissions = await db
       .select({
         examId: writtenExamSubmissionsTable.examId,
-        submissions: count(),
+        classId: writtenExamSubmissionsTable.classId,
+        status: writtenExamSubmissionsTable.validationStatus,
       })
       .from(writtenExamSubmissionsTable)
-      .where(and(inArray(writtenExamSubmissionsTable.examId, examIds), isNotNull(writtenExamSubmissionsTable.classId)))
-      .groupBy(writtenExamSubmissionsTable.examId);
-    const byExam = new Map(counts.map((c) => [c.examId, c.submissions]));
-
-    const pending = await db
-      .select({ examId: writtenExamSubmissionsTable.examId, toValidate: count() })
-      .from(writtenExamSubmissionsTable)
-      .where(
-        and(
-          inArray(writtenExamSubmissionsTable.examId, examIds),
-          isNotNull(writtenExamSubmissionsTable.classId),
-          inArray(writtenExamSubmissionsTable.validationStatus, ["da_validare", "da_confermare"]),
-        ),
-      )
-      .groupBy(writtenExamSubmissionsTable.examId);
-    const pendingByExam = new Map(pending.map((c) => [c.examId, c.toValidate]));
+      .where(inArray(writtenExamSubmissionsTable.examId, examIds));
+    const countsFor = (examId: number) => {
+      const all = submissions.filter((s) => s.examId === examId);
+      const own = all.filter((s) => s.classId !== null && mine.has(s.classId));
+      return {
+        submissionsCount: own.length,
+        toValidateCount: own.filter((s) => s.status !== "validata").length,
+        otherSubmissionsCount: all.length - own.length,
+      };
+    };
 
     res.json(
       exams.map((e) => ({
         ...assignmentView(e),
         ...teacherRubric(e),
-        submissionsCount: byExam.get(e.id) ?? 0,
-        toValidateCount: pendingByExam.get(e.id) ?? 0,
+        ...countsFor(e.id),
       })),
     );
     return;
   }
 
   // Studente: deve appartenere a una classe con accesso al materiale.
-  const student = await findApprovedStudentForMaterial(req.authUserId!, materialId);
-  if (!student) {
+  const enrolments = await enrolmentsForMaterial(req.authUserId!, materialId);
+  if (!enrolments.length) {
     res.json([]);
     return;
   }
 
-  // Una verifica di riscontro riguarda solo chi ha fatto quel recupero.
   const visibleExams = [];
+  const classIdsByExam = new Map<number, number[]>();
   for (const e of exams) {
-    if (e.recoverySetId === null || (await recoveryRecipientIds(e.recoverySetId)).includes(student.id)) {
-      visibleExams.push(e);
-    }
+    const options = await enrolmentsForExam(e, enrolments);
+    if (!options.length) continue;
+    visibleExams.push(e);
+    classIdsByExam.set(e.id, options.map((o) => o.classId));
   }
 
   const mine = await db
@@ -218,6 +227,8 @@ router.get("/materials/:id/written-exams", requireAuth, async (req, res): Promis
         // Lo studente conosce i criteri prima di svolgere il compito.
         rubric: approvedRubric(e),
         isFollowup: e.recoverySetId !== null,
+        /** I corsi dello studente a cui puo' consegnarlo: se sono piu' d'uno, sceglie. */
+        classIds: classIdsByExam.get(e.id) ?? [],
         mySubmission: sub
           ? {
               id: sub.id,
@@ -322,7 +333,7 @@ router.post("/materials/:id/written-exams", requireTeacher, async (req, res): Pr
     writtenExamId: exam.id,
   });
 
-  res.status(201).json({ ...assignmentView(exam), ...teacherRubric(exam), submissionsCount: 0, toValidateCount: 0 });
+  res.status(201).json({ ...assignmentView(exam), ...teacherRubric(exam), submissionsCount: 0, toValidateCount: 0, otherSubmissionsCount: 0 });
 });
 
 /**
@@ -467,13 +478,14 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
     return;
   }
 
-  const student = await findApprovedStudentForMaterial(req.authUserId!, material.id);
-  if (!student) {
+  const enrolments = await enrolmentsForMaterial(req.authUserId!, material.id);
+  if (!enrolments.length) {
     res.status(403).json({ error: "Non sei iscritto a una classe con accesso a questo materiale" });
     return;
   }
 
-  if (exam.recoverySetId !== null && !(await recoveryRecipientIds(exam.recoverySetId)).includes(student.id)) {
+  const options = await enrolmentsForExam(exam, enrolments);
+  if (!options.length) {
     res.status(404).json({ error: "Compito non trovato" });
     return;
   }
@@ -490,6 +502,11 @@ router.post("/written-exams/:id/submit", requireAuth, async (req, res): Promise<
     );
   if (existing) {
     res.status(409).json({ error: "Hai già consegnato questo compito." });
+    return;
+  }
+  const { student, error } = await chooseCourse(req, options);
+  if (!student) {
+    res.status(400).json({ error });
     return;
   }
 
