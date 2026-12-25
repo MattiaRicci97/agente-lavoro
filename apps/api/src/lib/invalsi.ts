@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { LoggableError } from "./loggableError";
 
 /**
  * Prove in stile INVALSI: le regole che non dipendono dal database.
@@ -33,7 +34,7 @@ const GeneratedSchema = z.object({
  */
 export function parseGeneratedTest(raw: unknown): { title: string; passage: string | null; items: ItemDraft[] } {
   const parsed = GeneratedSchema.safeParse(raw);
-  if (!parsed.success) throw new Error("La prova proposta dall'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new LoggableError("La prova proposta dall'AI non e' nel formato atteso. Riprova.");
   const items: ItemDraft[] = [];
   for (const candidate of parsed.data.items) {
     const item = ItemSchema.safeParse(candidate);

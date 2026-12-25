@@ -25,6 +25,7 @@ import {
   cleanAnswers,
   itemStats,
 } from "../lib/invalsi";
+import { LoggableError } from "../lib/loggableError";
 
 const router: IRouter = Router();
 
@@ -143,7 +144,7 @@ router.post("/classes/:id/invalsi-tests", requireTeacher, async (req, res): Prom
   const { subject, gradeLevel, count, focus } = parsed.data;
   try {
     const draft = parseGeneratedTest(await generateInvalsiTest({ subject, gradeLevel, count, focus: focus || null }));
-    if (!draft.items.length) throw new Error("Nessun quesito valido nella proposta");
+    if (!draft.items.length) throw new LoggableError("Nessun quesito valido nella proposta");
     const [test] = await db
       .insert(invalsiTestsTable)
       .values({

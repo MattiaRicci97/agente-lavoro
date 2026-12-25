@@ -13,6 +13,7 @@ import {
   teachersTable,
 } from "@sillabo/db";
 import { removeObjects } from "./storage";
+import { LoggableError } from "./loggableError";
 import { TUTOR_ROLE } from "./classAccess";
 
 /**
@@ -51,7 +52,7 @@ async function deleteFiles(keys: string[], actor: { authUserId: string; accessTo
   await removeObjects(actor.accessToken, unique);
   if (await exists(db, "storage.objects")) {
     const left = await names(db, sql`SELECT name FROM storage.objects WHERE bucket_id = 'materials' AND name IN (${list(unique)})`);
-    if (left.length) throw new Error(`${left.length} file non cancellati dal deposito`);
+    if (left.length) throw new LoggableError(`${left.length} file non cancellati dal deposito`);
   }
   await db.delete(fileDeletionsTable).where(inArray(fileDeletionsTable.objectName, unique));
 }

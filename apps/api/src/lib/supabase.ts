@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { LoggableError } from "./loggableError";
 
 const url = process.env.SUPABASE_URL;
 const anonKey = process.env.SUPABASE_ANON_KEY;
@@ -46,8 +47,7 @@ export async function updateUserMetadata(
     body: JSON.stringify({ data }),
   });
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Aggiornamento metadati utente fallito (HTTP ${response.status}): ${body.slice(0, 300)}`);
+    throw new LoggableError(`Aggiornamento metadati utente fallito (HTTP ${response.status})`);
   }
 }
 
@@ -60,5 +60,5 @@ export async function passwordMatches(email: string, password: string): Promise<
   });
   if (response.ok) return true;
   if (response.status === 400 || response.status === 401) return false;
-  throw new Error(`Verifica della password non riuscita (HTTP ${response.status})`);
+  throw new LoggableError(`Verifica della password non riuscita (HTTP ${response.status})`);
 }

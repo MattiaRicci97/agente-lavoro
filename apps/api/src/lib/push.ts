@@ -1,6 +1,7 @@
 import { createSign } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { db, deviceTokensTable, studentsTable } from "@sillabo/db";
+import { LoggableError } from "./loggableError";
 import { logger } from "./logger";
 
 /**
@@ -76,7 +77,7 @@ async function googleAccessToken(account: ServiceAccount): Promise<string> {
       assertion: signServiceJwt(account),
     }),
   });
-  if (!res.ok) throw new Error(`OAuth Google non riuscito (HTTP ${res.status})`);
+  if (!res.ok) throw new LoggableError(`OAuth Google non riuscito (HTTP ${res.status})`);
   const data = (await res.json()) as { access_token: string; expires_in: number };
   accessToken = { value: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
   return accessToken.value;

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { supabaseForUser, STORAGE_BUCKET } from "./supabase";
+import { LoggableError } from "./loggableError";
 
 export class ObjectNotFoundError extends Error {
   constructor() {
@@ -52,7 +53,7 @@ export async function createUploadUrl(
 
   const { data, error } = await supabase.storage.from(STORAGE_BUCKET).createSignedUploadUrl(key);
   if (error || !data) {
-    throw new Error(`Impossibile creare l'URL di upload: ${error?.message ?? "risposta vuota"}`);
+    throw new LoggableError("Impossibile creare l'URL di upload", { cause: error ?? undefined });
   }
 
   return { uploadURL: data.signedUrl, objectPath: `${OBJECT_PATH_PREFIX}${key}` };
@@ -82,6 +83,6 @@ export async function removeObjects(accessToken: string, keys: string[]): Promis
   const bucket = supabaseForUser(accessToken).storage.from(STORAGE_BUCKET);
   for (let i = 0; i < keys.length; i += 100) {
     const { error } = await bucket.remove(keys.slice(i, i + 100));
-    if (error) throw new Error(`Cancellazione dei file non riuscita: ${error.message}`);
+    if (error) throw new LoggableError("Cancellazione dei file non riuscita", { cause: error });
   }
 }

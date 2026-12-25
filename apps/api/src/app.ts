@@ -3,20 +3,32 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { audienceContext } from "./lib/audience";
-import { logger } from "./lib/logger";
+import { describeError, logger } from "./lib/logger";
 import { AiError } from "./lib/ai";
 
 const app: Express = express();
 
+/**
+ * Lo schema della rotta ("/api/invites/:token"), mai l'indirizzo, che puo'
+ * contenere nomi e codici. Si conosce solo dopo che Express l'ha trovata.
+ */
+function routeOf(req: Request): string | undefined {
+  return req.route ? `/api${String(req.route.path)}` : undefined;
+}
+
 app.use(
-  pinoHttp({
+  pinoHttp<Request, Response>({
     logger,
+    // I nostri serializzatori ricevono gli oggetti originali, non una copia gia' arricchita.
+    wrapSerializers: false,
+    // Chiamata all'arrivo (la rotta manca ancora) e di nuovo a richiesta finita.
+    customProps: (req, res) => (res.writableEnded || res.destroyed ? { route: routeOf(req) ?? "nessuna" } : {}),
     serializers: {
+      err: describeError,
       req(req) {
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0],
         };
       },
       res(res) {
@@ -39,7 +51,7 @@ app.use("/api", audienceContext, router);
 // JSON pulito (non una pagina HTML) cosi' il frontend puo' mostrarlo bene.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-  req.log?.error({ err }, "Errore non gestito");
+  req.log?.error({ err, route: routeOf(req) }, "Errore non gestito");
   if (res.headersSent) return;
   if (err instanceof AiError) {
     res.status(502).json({ error: err.message });
