@@ -26,6 +26,7 @@ import { parseRubric, parseRubricScores, weightedGrade, RubricError } from "../l
 import { requireAuth, requireTeacher } from "../middlewares/auth";
 import { chooseCourse, enrolmentsForMaterial, type Enrolment } from "../lib/deliveryCourse";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
+import { teacherClassIds } from "../lib/classAccess";
 import { announceToClasses } from "../lib/classFeed";
 import { dropEvidenceForSources } from "../lib/mastery";
 import { recoveryRecipientIds, recoveryObjectiveIds } from "../lib/recovery";
@@ -154,34 +155,32 @@ router.get("/materials/:id/written-exams", requireAuth, async (req, res): Promis
       return;
     }
 
-    const counts = await db
+    // Ogni docente conta le consegne arrivate alle sue classi (e quelle
+    // vecchie, senza classe). Le altre tengono comunque bloccata la traccia.
+    const mine = new Set(await teacherClassIds(teacher.id));
+    const submissions = await db
       .select({
         examId: writtenExamSubmissionsTable.examId,
-        submissions: count(),
+        classId: writtenExamSubmissionsTable.classId,
+        status: writtenExamSubmissionsTable.validationStatus,
       })
       .from(writtenExamSubmissionsTable)
-      .where(inArray(writtenExamSubmissionsTable.examId, examIds))
-      .groupBy(writtenExamSubmissionsTable.examId);
-    const byExam = new Map(counts.map((c) => [c.examId, c.submissions]));
-
-    const pending = await db
-      .select({ examId: writtenExamSubmissionsTable.examId, toValidate: count() })
-      .from(writtenExamSubmissionsTable)
-      .where(
-        and(
-          inArray(writtenExamSubmissionsTable.examId, examIds),
-          inArray(writtenExamSubmissionsTable.validationStatus, ["da_validare", "da_confermare"]),
-        ),
-      )
-      .groupBy(writtenExamSubmissionsTable.examId);
-    const pendingByExam = new Map(pending.map((c) => [c.examId, c.toValidate]));
+      .where(inArray(writtenExamSubmissionsTable.examId, examIds));
+    const countsFor = (examId: number) => {
+      const all = submissions.filter((s) => s.examId === examId);
+      const own = all.filter((s) => s.classId === null || mine.has(s.classId));
+      return {
+        submissionsCount: own.length,
+        toValidateCount: own.filter((s) => s.status !== "validata").length,
+        otherSubmissionsCount: all.length - own.length,
+      };
+    };
 
     res.json(
       exams.map((e) => ({
         ...assignmentView(e),
         ...teacherRubric(e),
-        submissionsCount: byExam.get(e.id) ?? 0,
-        toValidateCount: pendingByExam.get(e.id) ?? 0,
+        ...countsFor(e.id),
       })),
     );
     return;
@@ -334,7 +333,7 @@ router.post("/materials/:id/written-exams", requireTeacher, async (req, res): Pr
     writtenExamId: exam.id,
   });
 
-  res.status(201).json({ ...assignmentView(exam), ...teacherRubric(exam), submissionsCount: 0, toValidateCount: 0 });
+  res.status(201).json({ ...assignmentView(exam), ...teacherRubric(exam), submissionsCount: 0, toValidateCount: 0, otherSubmissionsCount: 0 });
 });
 
 /**

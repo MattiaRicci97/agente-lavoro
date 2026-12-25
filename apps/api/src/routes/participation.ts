@@ -12,6 +12,7 @@ import {
 } from "@sillabo/db";
 import { requireTeacher } from "../middlewares/auth";
 import { teacherCanManageMaterial } from "../lib/materialAccess";
+import { teacherClassIds } from "../lib/classAccess";
 import { recoveryRecipientIds } from "../lib/recovery";
 import { EXAM_TYPE_NAMES } from "../lib/examTypes";
 
@@ -64,21 +65,30 @@ router.get("/materials/:id/participation", requireTeacher, async (req, res): Pro
     .orderBy(desc(writtenExamsTable.createdAt));
   const submissions = exams.length
     ? await db
-        .select({ examId: writtenExamSubmissionsTable.examId, authUserId: writtenExamSubmissionsTable.authUserId })
+        .select({ examId: writtenExamSubmissionsTable.examId, authUserId: writtenExamSubmissionsTable.authUserId, classId: writtenExamSubmissionsTable.classId })
         .from(writtenExamSubmissionsTable)
         .where(inArray(writtenExamSubmissionsTable.examId, exams.map((e) => e.id)))
     : [];
+
+  // Le consegne vecchie, senza classe, restano di chi gestisce il materiale.
+  const myClassIds = new Set(await teacherClassIds(req.teacher!.id));
+  const isMine = (s: { classId: number | null }) => s.classId === null || myClassIds.has(s.classId);
 
   const assignments = [];
   for (const exam of exams) {
     // Una verifica di riscontro riguarda solo chi ha ricevuto quel recupero.
     const recipients = exam.recoverySetId !== null ? new Set(await recoveryRecipientIds(exam.recoverySetId)) : null;
-    const seen = new Set<string>();
-    // Chi ha lo stesso materiale in due corsi consegna una volta sola.
-    const expected = (recipients ? students.filter((s) => recipients.has(s.id)) : students).filter(
+    const delivered = submissions.filter((s) => s.examId === exam.id);
+    // Si consegna una volta sola: chi l'ha gia' fatto nel corso di un collega
+    // qui non e' ne' "consegnato" ne' "mancante".
+    const elsewhere = new Set(delivered.filter((s) => !isMine(s)).map((s) => s.authUserId));
+    const invited = recipients ? students.filter((s) => recipients.has(s.id)) : students;
+    // Chi e' in due corsi dello stesso docente conta una volta.
+    const seen = new Set<string>(elsewhere);
+    const expected = invited.filter(
       (s) => !s.authUserId || (!seen.has(s.authUserId) && !!seen.add(s.authUserId)),
     );
-    const done = new Set(submissions.filter((s) => s.examId === exam.id).map((s) => s.authUserId));
+    const done = new Set(delivered.filter(isMine).map((s) => s.authUserId));
     // Chi non ha ancora un account non puo' consegnare: non e' "mancante", e' "non iscritto".
     const missing = expected.filter((s) => s.authUserId && !done.has(s.authUserId));
     assignments.push({
@@ -87,6 +97,7 @@ router.get("/materials/:id/participation", requireTeacher, async (req, res): Pro
       dueDate: exam.dueDate,
       expected: expected.filter((s) => s.authUserId).length,
       submitted: expected.filter((s) => s.authUserId && done.has(s.authUserId)).length,
+      deliveredElsewhere: new Set(invited.map((s) => s.authUserId).filter((u) => u && elsewhere.has(u))).size,
       missing: missing.map((s) => ({ name: s.name, className: className.get(s.classId) ?? "" })),
     });
   }

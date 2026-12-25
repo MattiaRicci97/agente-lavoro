@@ -182,4 +182,32 @@ describe.skipIf(!DB_URL)("A quale corso va una prova", () => {
       expect((await h.api(path, { token: anna })).status).toBe(200);
     }
   });
+
+  type Participation = {
+    classes: Array<{ notOpened: string[] }>;
+    assignments: Array<{ id: number; expected: number; submitted: number; deliveredElsewhere: number; missing: Array<{ name: string }> }>;
+  };
+  const participation = (c: Course) => get<Participation>(`/materials/${shared}/participation`, c.token);
+
+  it("ogni docente conta le consegne arrivate alle sue classi", async () => {
+    const e = await exam();
+    const seen = async (c: Course) => {
+      const a = (await participation(c)).assignments.find((x) => x.id === e)!;
+      const [t] = (await get<Array<Record<string, number>>>(`/materials/${shared}/written-exams`, c.token)).filter((x) => x.id === e);
+      return { expected: a.expected, submitted: a.submitted, missing: a.missing.map((m) => m.name), count: t.submissionsCount, open: t.toValidateCount, others: t.otherSubmissionsCount, elsewhere: a.deliveredElsewhere };
+    };
+    expect(await seen(primo)).toMatchObject({ expected: 1, submitted: 0, missing: ["Anna Neri"] });
+    expect((await post(`/written-exams/${e}/submit`, { studentAnswer: "svolto", classId: secondo.cls })).status).toBe(201);
+    expect(await seen(secondo)).toEqual({ expected: 2, submitted: 1, missing: ["Bruno Blu"], count: 1, open: 1, others: 0, elsewhere: 0 });
+    // Per l'altro docente Anna non ha consegnato e non manca.
+    expect(await seen(primo)).toEqual({ expected: 0, submitted: 0, missing: [], count: 0, open: 0, others: 1, elsewhere: 1 });
+  });
+
+  it("chi apre il materiale risulta averlo aperto in tutti i suoi corsi", async () => {
+    await h.api(`/materials/${shared}`, { token: anna });
+    // L'annotazione avviene subito dopo la risposta: un attimo di margine.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect((await participation(primo)).classes[0].notOpened).toEqual([]);
+    expect((await participation(secondo)).classes[0].notOpened).toEqual(["Bruno Blu"]);
+  });
 });

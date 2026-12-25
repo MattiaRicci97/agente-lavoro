@@ -26,7 +26,8 @@ import {
   UnsupportedFileTypeError,
   EmptyExtractedContentError,
 } from "../lib/fileExtraction";
-import { requireAuth, requireTeacher, findApprovedStudentForMaterial } from "../middlewares/auth";
+import { requireAuth, requireTeacher } from "../middlewares/auth";
+import { enrolmentsForMaterial } from "../lib/deliveryCourse";
 
 const router: IRouter = Router();
 
@@ -270,11 +271,12 @@ router.get("/materials/:id", requireAuth, async (req, res): Promise<void> => {
   // Se chi apre e' uno studente della classe, si annota che l'ha aperto (prima
   // e ultima volta). E' un di piu': se fallisce, il materiale si apre lo stesso.
   try {
-    const student = await findApprovedStudentForMaterial(req.authUserId!, row.id);
-    if (student) {
+    // Se il materiale e' in piu' corsi suoi, l'ha aperto per tutti.
+    const enrolments = await enrolmentsForMaterial(req.authUserId!, row.id);
+    if (enrolments.length) {
       await db
         .insert(materialViewsTable)
-        .values({ materialId: row.id, studentId: student.id })
+        .values(enrolments.map((e) => ({ materialId: row.id, studentId: e.id })))
         .onConflictDoUpdate({
           target: [materialViewsTable.materialId, materialViewsTable.studentId],
           set: { lastSeenAt: new Date() },

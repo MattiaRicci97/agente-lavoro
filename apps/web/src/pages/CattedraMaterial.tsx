@@ -43,6 +43,8 @@ interface TeacherAssignment {
   instructions: string | null;
   submissionsCount: number;
   toValidateCount: number;
+  /** Consegne arrivate a classi di altri docenti, sullo stesso materiale. */
+  otherSubmissionsCount: number;
   rubric: RubricCriterion[] | null;
   rubricStatus: "bozza" | "approvata" | null;
 }
@@ -459,6 +461,7 @@ export default function CattedraMaterial() {
                           )}
                           <span className="ml-auto text-xs text-muted-foreground">
                             {a.submissionsCount} consegn{a.submissionsCount === 1 ? "a" : "e"}
+                            {a.otherSubmissionsCount > 0 && ` · ${a.otherSubmissionsCount} ad altri docenti`}
                           </span>
                           <Button
                             variant="ghost"
@@ -473,7 +476,7 @@ export default function CattedraMaterial() {
                         <PromptEditor
                           examId={a.id}
                           prompt={a.prompt}
-                          locked={a.submissionsCount > 0}
+                          locked={a.submissionsCount + a.otherSubmissionsCount > 0}
                           highlight={isMaturitaSimulation(a.examType)}
                           onChanged={() => queryClient.invalidateQueries({ queryKey: assignmentsKey })}
                         />
@@ -481,7 +484,7 @@ export default function CattedraMaterial() {
                           examId={a.id}
                           rubric={a.rubric}
                           status={a.rubricStatus}
-                          locked={a.submissionsCount > 0}
+                          locked={a.submissionsCount + a.otherSubmissionsCount > 0}
                           onChanged={() => queryClient.invalidateQueries({ queryKey: assignmentsKey })}
                         />
                         {a.toValidateCount > 0 && (
