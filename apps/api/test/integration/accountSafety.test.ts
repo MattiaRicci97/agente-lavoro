@@ -308,6 +308,28 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect((await h.api("/classes", { token: t.token })).status).toBe(403);
     });
 
+    it("se l'accesso non si puo' cancellare, i file restano al loro posto e si puo' riprovare", async () => {
+      const c = await course(await institution(), await teacher());
+      const s = user("studente");
+      await enrol(s, c);
+      await db.execute(sql`CREATE SCHEMA IF NOT EXISTS auth`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS auth.users (id text PRIMARY KEY)`);
+      await db.execute(sql`INSERT INTO auth.users (id) VALUES (${s.id})`);
+      // Una riga che dipende dall'accesso e ne impedisce la cancellazione.
+      await db.execute(sql`CREATE TABLE auth.prova_blocco (user_id text REFERENCES auth.users (id))`);
+      try {
+        await db.execute(sql`INSERT INTO auth.prova_blocco (user_id) VALUES (${s.id})`);
+        expect((await remove(s.token)).status).toBe(502);
+        expect(h.removedFiles.filter((f) => f.includes(s.id))).toEqual([]);
+        expect((await rows(sql`SELECT 1 FROM students WHERE auth_user_id = ${s.id}`)).length).toBe(1);
+      } finally {
+        await db.execute(sql`DROP TABLE auth.prova_blocco`);
+      }
+      expect((await remove(s.token)).status).toBe(204);
+      expect((await rows(sql`SELECT 1 FROM auth.users WHERE id = ${s.id}`)).length).toBe(0);
+      expect(h.removedFiles.filter((f) => f.includes(s.id)).length).toBe(2);
+    });
+
     it("due amministratori che se ne vanno insieme: uno resta", async () => {
       for (let round = 0; round < 15; round++) {
         // Due istituti in comune, con le iscrizioni in ordine opposto: nessuno stallo.

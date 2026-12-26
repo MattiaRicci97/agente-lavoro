@@ -201,7 +201,7 @@ async function detachTeacher(tx: Tx, teacherId: number, email: string): Promise<
   await tx.delete(teachersTable).where(eq(teachersTable.id, teacherId));
 }
 
-/** Prova la cancellazione senza eseguirla: i blocchi si scoprono prima di toccare i file. */
+/** Prova tutta la cancellazione, accesso compreso, senza eseguirla: i blocchi si scoprono prima di toccare i file. */
 class DryRun extends Error {}
 
 /** Cancella l'account di chi chiama e i suoi dati, in tutti i corsi. */
@@ -240,6 +240,8 @@ export async function deleteAccount(user: { authUserId: string; accessToken: str
     await tx.update(invitesTable).set({ acceptedByAuthUserId: null }).where(eq(invitesTable.acceptedByAuthUserId, authUserId));
     if (teacher) await detachTeacher(tx, teacher.id, teacher.email);
     kept = await names(tx, sql`SELECT ${FILE_KEY(sql`file_url`)} AS name FROM materials WHERE starts_with(file_url, ${`/objects/uploads/${authUserId}/`})`);
+    // L'accesso vero e proprio: sta nello stesso database, gestito da Supabase.
+    if (await exists(tx, "auth.users")) await tx.execute(sql`DELETE FROM auth.users WHERE id::text = ${authUserId}`);
   };
 
   const files = [
@@ -261,9 +263,5 @@ export async function deleteAccount(user: { authUserId: string; accessToken: str
     });
   await deleteFiles(files.filter((f) => !kept.includes(f)), user);
 
-  await db.transaction(async (tx) => {
-    await eraseRows(tx);
-    // L'accesso vero e proprio: sta nello stesso database, gestito da Supabase.
-    if (await exists(tx, "auth.users")) await tx.execute(sql`DELETE FROM auth.users WHERE id::text = ${authUserId}`);
-  });
+  await db.transaction(eraseRows);
 }
