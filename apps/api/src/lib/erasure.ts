@@ -126,6 +126,11 @@ export async function removeStudentFromClass(
   });
 }
 
+/** Gli inviti a un indirizzo, accettati o no: lo ricordano anche se nessuno li ha mai aperti. */
+async function deleteInvitesTo(tx: Tx, email: string): Promise<void> {
+  await tx.delete(invitesTable).where(eq(sql`lower(${invitesTable.email})`, email.toLowerCase()));
+}
+
 /** Lascia corsi e istituti in ordine, o si ferma se resterebbero senza nessuno. */
 async function detachTeacher(tx: Tx, teacherId: number, email: string): Promise<void> {
   // Due colleghi che se ne vanno insieme passano uno alla volta: il secondo conta
@@ -197,7 +202,7 @@ async function detachTeacher(tx: Tx, teacherId: number, email: string): Promise<
     AND NOT EXISTS (SELECT 1 FROM quiz_attempts x WHERE x.material_id = m.id)
     AND NOT EXISTS (SELECT 1 FROM written_exams x WHERE x.material_id = m.id)`);
   await tx.execute(sql`UPDATE class_posts SET author_name = 'Docente' WHERE teacher_id = ${teacherId}`);
-  await tx.delete(invitesTable).where(eq(sql`lower(${invitesTable.email})`, email.toLowerCase()));
+  await deleteInvitesTo(tx, email);
   await tx.delete(teachersTable).where(eq(teachersTable.id, teacherId));
 }
 
@@ -205,7 +210,7 @@ async function detachTeacher(tx: Tx, teacherId: number, email: string): Promise<
 class DryRun extends Error {}
 
 /** Cancella l'account di chi chiama e i suoi dati, in tutti i corsi. */
-export async function deleteAccount(user: { authUserId: string; accessToken: string }): Promise<void> {
+export async function deleteAccount(user: { authUserId: string; accessToken: string; email: string }): Promise<void> {
   const { authUserId } = user;
   const [teacher] = await db.select().from(teachersTable).where(eq(teachersTable.authUserId, authUserId));
 
@@ -238,6 +243,7 @@ export async function deleteAccount(user: { authUserId: string; accessToken: str
     // La spesa del mese deve tornare, ma non serve sapere di chi era.
     await tx.execute(sql`UPDATE ai_usage SET auth_user_id = 'eliminato-' || gen_random_uuid() WHERE auth_user_id = ${authUserId}`);
     await tx.update(invitesTable).set({ acceptedByAuthUserId: null }).where(eq(invitesTable.acceptedByAuthUserId, authUserId));
+    await deleteInvitesTo(tx, user.email);
     if (teacher) await detachTeacher(tx, teacher.id, teacher.email);
     kept = await names(tx, sql`SELECT ${FILE_KEY(sql`file_url`)} AS name FROM materials WHERE starts_with(file_url, ${`/objects/uploads/${authUserId}/`})`);
     // L'accesso vero e proprio: sta nello stesso database, gestito da Supabase.

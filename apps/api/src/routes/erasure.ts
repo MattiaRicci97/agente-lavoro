@@ -50,7 +50,7 @@ router.post("/me/delete", requireAuth, async (req, res): Promise<void> => {
       res.status(403).json({ error: "Password non corretta" });
       return;
     }
-    await deleteAccount({ authUserId: req.authUserId!, accessToken: req.accessToken! });
+    await deleteAccount({ authUserId: req.authUserId!, accessToken: req.accessToken!, email: req.authUser!.email });
   } catch (err) {
     if (err instanceof ErasureBlocked) {
       res.status(409).json({ error: err.message });

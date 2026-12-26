@@ -358,6 +358,18 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect((await h.api("/classes", { token: t.token })).status).toBe(403);
     });
 
+    it("anche per chi non e' docente spariscono gli inviti alla sua email, e solo quelli", async () => {
+      const inst = await institution();
+      const [guest, other] = [user("studente"), user("studente")];
+      for (const [k, email] of [["maiuscolo", guest.email.toUpperCase()], ["revocato", guest.email], ["altro", other.email]]) {
+        await db.execute(sql`INSERT INTO invites (institution_id, token, email, role, status)
+          VALUES (${inst}, ${`${k}-${run}`}, ${email}, 'docente', ${k === "revocato" ? "revoked" : "pending"})`);
+      }
+      expect((await remove(guest.token)).status).toBe(204);
+      const left = await rows<{ email: string }>(sql`SELECT email FROM invites WHERE institution_id = ${inst}`);
+      expect(left).toEqual([{ email: other.email }]);
+    });
+
     it("se l'accesso non si puo' cancellare, i file restano al loro posto e si puo' riprovare", async () => {
       const c = await course(await institution(), await teacher());
       const s = user("studente");
