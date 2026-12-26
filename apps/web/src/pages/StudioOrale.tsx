@@ -106,8 +106,8 @@ export default function StudioOrale() {
       { id: session.id, data: { content: messageContent } },
       {
         onSuccess: (data) => setSession(data),
-        onError: () => {
-          toast({ title: "Errore", description: "Errore nell'invio del messaggio.", variant: "destructive" });
+        onError: (err: any) => {
+          toast({ title: "Risposta non inviata", description: err?.data?.error ?? "Riprova tra un momento.", variant: "destructive" });
           setCurrentMessage(messageContent);
         },
       },
