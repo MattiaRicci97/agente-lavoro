@@ -173,10 +173,10 @@ export default function CattedraMaterial() {
         queryClient.invalidateQueries({ queryKey: getGetMaterialQueryKey(materialId) });
         queryClient.invalidateQueries({ queryKey: getListMaterialsQueryKey() });
       },
-      onError: () => {
+      onError: (err: any) => {
         toast({
           title: "Errore",
-          description: "Impossibile generare le domande. Riprova più tardi.",
+          description: err?.data?.error ?? "Impossibile generare le domande. Riprova più tardi.",
           variant: "destructive",
         });
       }
@@ -212,8 +212,8 @@ export default function CattedraMaterial() {
         toast({ title: "Versione semplificata generata", description: "Ora disponibile per studenti con BES/DSA." });
         queryClient.invalidateQueries({ queryKey: getGetMaterialQueryKey(materialId) });
       },
-      onError: () => {
-        toast({ title: "Errore", description: "Impossibile generare la versione semplificata.", variant: "destructive" });
+      onError: (err: any) => {
+        toast({ title: "Errore", description: err?.data?.error ?? "Impossibile generare la versione semplificata.", variant: "destructive" });
       }
     });
   };

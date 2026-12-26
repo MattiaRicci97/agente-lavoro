@@ -203,7 +203,7 @@ export default function CattedraDashboard() {
                     </div>
                     <div className="flex items-center gap-4">
                       <div className="text-sm text-right text-muted-foreground mr-4">
-                        <div>{material.questionCount} domande</div>
+                        <div>{material.questionCount} {material.questionCount === 1 ? "domanda" : "domande"}</div>
                         <div>{new Date(material.createdAt).toLocaleDateString("it-IT")}</div>
                       </div>
                       <Button asChild variant="outline">

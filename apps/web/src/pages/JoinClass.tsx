@@ -8,6 +8,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { Logo } from "@/components/Logo";
 import { useToast } from "@/hooks/use-toast";
 import { Clock, LogOut, CheckCircle2, XCircle, Loader2 } from "lucide-react";
@@ -145,6 +146,8 @@ export default function JoinClass() {
             </CardContent>
           </Card>
         )}
+
+        <DeleteAccountCard role="studente" />
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "@sillabo/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { useInstitutionProfile } from "@/lib/institutionProfile";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
@@ -25,6 +26,7 @@ export function RemoveStudentCard({ student }: { student: { id: number; name: st
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { shows } = useInstitutionProfile();
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -56,9 +58,20 @@ export function RemoveStudentCard({ student }: { student: { id: number; name: st
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Togliere {student.name} da {student.className}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Si cancella tutto ciò che ha fatto in questo corso: consegne, voti firmati, scrutini, osservazioni e progressi.
-              Gli altri suoi corsi non cambiano. Non si può tornare indietro.
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  Si cancella tutto ciò che ha fatto in questo corso: consegne, progressi{shows("scrutinio") && ", schede di scrutinio"},
+                  voti firmati e osservazioni, compresi quelli degli altri docenti. Da Sillabo non si possono recuperare.
+                </p>
+                <p>
+                  Se i voti ti servono, scaricali prima dal{" "}
+                  <Link href="/cattedra/registro" className="text-primary underline">
+                    registro
+                  </Link>
+                  . Gli altri suoi corsi non cambiano.
+                </p>
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <form

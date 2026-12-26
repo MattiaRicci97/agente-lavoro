@@ -86,8 +86,8 @@ export function MaterialObjectives({ materialId, subject }: { materialId: number
       setSelectedIds((cur) => Array.from(new Set([...cur, ...ids])));
       if (!ids.length) toast({ title: "Nessuna proposta", description: data.reason ?? "L'assistente non ha trovato obiettivi adatti." });
     },
-    onError: (err: unknown) =>
-      toast({ title: "Proposta non riuscita", description: err instanceof Error ? err.message : "Riprova.", variant: "destructive" }),
+    onError: (err: any) =>
+      toast({ title: "Proposta non riuscita", description: err?.data?.error ?? "Riprova.", variant: "destructive" }),
   });
 
   function startEditing() {

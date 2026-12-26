@@ -169,7 +169,7 @@ export default function StudioFoto() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: any) {
       toast({
-        title: "Correzione non riuscita",
+        title: "Foto non consegnata",
         description: err?.data?.error ?? err?.message ?? "Riprova con una foto più nitida.",
         variant: "destructive",
       });

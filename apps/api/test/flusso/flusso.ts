@@ -41,10 +41,14 @@ const run = `${Date.now()}`;
 h.anthropicReplies(() => JSON.stringify({ correct: true, feedback: "Risposta corretta.", reply: "Che cosa accade alla domanda se il prezzo sale?", finished: false, grade: 7, diagnosis: [] }));
 
 // --- sito statico + inoltro delle chiamate all'API
+/** I link di recupero portano un token vero e proprio (JWT): l'API di prova riconosce quello breve. */
+const linkTokens = new Map<string, FakeUser>();
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/json" };
 const site = http.createServer((req, res) => {
   if (req.url!.startsWith("/api/")) {
-    const up = http.request(h.baseUrl + req.url, { method: req.method, headers: req.headers }, (r) => {
+    const linked = linkTokens.get((req.headers.authorization ?? "").replace("Bearer ", ""));
+    const headers = linked ? { ...req.headers, authorization: `Bearer ${h.tokenFor(linked)}` } : req.headers;
+    const up = http.request(h.baseUrl + req.url, { method: req.method, headers }, (r) => {
       res.writeHead(r.statusCode!, r.headers);
       r.pipe(res);
     });
@@ -62,10 +66,21 @@ const base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
 
 const browser = await loadPlaywright().chromium.launch();
 
+const authUserOf = (user: FakeUser) => ({ id: user.id, aud: "authenticated", role: "authenticated", email: user.email, app_metadata: {}, user_metadata: { role: user.role, full_name: user.name }, created_at: new Date().toISOString() });
+/** L'indirizzo che arriva per email a chi ha dimenticato la password. */
+function recoveryHash(user: FakeUser): string {
+  const part = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const jwt = `${part({ alg: "HS256" })}.${part({ sub: user.id, session_id: `s-${linkTokens.size}-${user.id}` })}.firma`;
+  linkTokens.set(jwt, user);
+  return `#access_token=${jwt}&refresh_token=r&expires_in=360000&token_type=bearer&type=recovery`;
+}
+const EXPIRED_HASH = "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired";
+
+let lastPage: any;
 async function openAs(user: FakeUser, mobile = false) {
   const token = h.tokenFor(user);
   const ctx = await browser.newContext({ locale: "it-IT", viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 } });
-  const authUser = { id: user.id, aud: "authenticated", role: "authenticated", email: user.email, app_metadata: {}, user_metadata: { role: user.role, full_name: user.name }, created_at: new Date().toISOString() };
+  const authUser = authUserOf(user);
   const session = { access_token: token, refresh_token: "r", token_type: "bearer", expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, user: authUser };
   // Una volta sola: chi esce deve restare fuori anche ricaricando.
   await ctx.addInitScript((s: string) => {
@@ -77,10 +92,13 @@ async function openAs(user: FakeUser, mobile = false) {
   await ctx.route("**/*", (route: any) => {
     const url = new URL(route.request().url());
     if (url.origin === base || ["data:", "blob:"].includes(url.protocol)) return route.continue();
-    if (url.hostname === "fake.local") return route.fulfill({ json: authUser });
+    if (url.hostname === "fake.local") {
+      const linked = linkTokens.get((route.request().headers().authorization ?? "").replace("Bearer ", ""));
+      return route.fulfill({ json: linked ? authUserOf(linked) : authUser });
+    }
     return route.abort();
   });
-  const page = await ctx.newPage();
+  const page = (lastPage = await ctx.newPage());
   page.setDefaultTimeout(8000);
   /** Dove si trova questa finestra, quando ne girano piu' insieme. */
   const at: { url?: string } = {};
@@ -97,8 +115,10 @@ async function step(name: string, fn: () => Promise<void>, page?: any) {
   try {
     await fn();
   } catch (e) {
-    problem((e as Error).message.split("\n")[0]);
-    await page?.screenshot({ path: path.join(OUT, `errore-${steps.length + 1}.png`) }).catch(() => {});
+    const [first, ...log] = (e as Error).message.split("\n");
+    // Cosa si aspettava: senza, un'attesa scaduta non dice nulla.
+    problem([first, log.find((l) => l.includes("waiting for"))?.replace(/\x1b\[\d+m/g, "").trim()].filter(Boolean).join(" "));
+    await (page ?? lastPage)?.screenshot({ path: path.join(OUT, `errore-${steps.length + 1}.png`) }).catch(() => {});
   }
   steps.push({ name, ok: problems.length === before });
 }
@@ -364,6 +384,7 @@ await step("Il docente toglie uno studente dal corso", async () => {
   const sid = await id(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${dir.cls.id}, ${gone.id}, 'Ugo Tolto') RETURNING id`);
   await td.page.goto(`${base}/cattedra/registro/studente/${sid}`);
   await td.page.getByRole("button", { name: "Togli dal corso" }).click();
+  await td.page.waitForTimeout(500);
   await td.page.screenshot({ path: path.join(OUT, "togli-studente.png") });
   const confirm = td.page.getByRole("alertdialog").getByRole("button", { name: "Togli dal corso" });
   if (await confirm.isEnabled()) problem("si conferma senza scrivere il nome");
@@ -379,14 +400,125 @@ await step("Uno studente cancella il proprio account", async () => {
   await u.page.goto(`${base}/studio/profilo`);
   await u.page.getByRole("button", { name: "Cancella il mio account" }).click();
   await u.page.getByLabel(/Scrivi la tua password/).fill("password-giusta");
+  await u.page.waitForTimeout(500);
   await u.page.screenshot({ path: path.join(OUT, "cancella-account.png") });
   await u.page.getByRole("button", { name: "Cancella per sempre" }).click();
-  await u.page.getByRole("link", { name: "Crea un account" }).first().waitFor();
+  await u.page.getByText("Account cancellato").waitFor();
   if ((await db.execute(sql`SELECT 1 FROM students WHERE auth_user_id = ${gone.id}`)).rows.length) problem("i dati ci sono ancora");
   await u.close();
 });
+await step("Uno studente tolto dal suo unico corso può ancora cancellare l'account", async () => {
+  const gone = student("senza-corso");
+  const sid = await id(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${dir.cls.id}, ${gone.id}, ${gone.name}) RETURNING id`);
+  const u = await openAs(gone, true);
+  const removed = await h.api(`/students/${sid}`, { method: "DELETE", token: dir.token });
+  if (removed.status !== 204) problem(`togliere lo studente: ${removed.status}`);
+  await u.page.goto(`${base}/studio/profilo`);
+  await u.page.waitForURL(`${base}/entra-in-classe`);
+  const remove = u.page.getByRole("button", { name: "Cancella il mio account" });
+  await remove.waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "senza-corso-telefono.png"), fullPage: true });
+  await u.page.getByRole("link", { name: "come li trattiamo" }).click();
+  await u.page.getByRole("heading", { name: "Come trattiamo i tuoi dati" }).waitFor();
+  await u.page.goBack();
+  await remove.click();
+  await u.page.getByLabel(/Scrivi la tua password/).fill("password-giusta");
+  await u.page.waitForTimeout(500);
+  await u.page.screenshot({ path: path.join(OUT, "senza-corso-conferma-telefono.png") });
+  await u.page.getByRole("button", { name: "Cancella per sempre" }).click();
+  await u.page.getByText("Account cancellato").waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "account-cancellato-telefono.png") });
+  await u.close();
+});
+await step("Chi è sulla scelta del ruolo può uscire", async () => {
+  const u = await openAs({ ...student("indeciso"), role: null }, true);
+  await u.page.goto(base);
+  await u.page.getByRole("heading", { name: "Come vuoi usare Sillabo?" }).waitFor();
+  const out = u.page.getByRole("button", { name: "Esci" });
+  await out.waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "scelta-ruolo-telefono.png"), fullPage: true });
+  await u.page.getByRole("link", { name: "Informativa sui dati" }).click();
+  await u.page.getByRole("heading", { name: "Come trattiamo i tuoi dati" }).waitFor();
+  await u.page.goBack();
+  await out.click();
+  await u.page.getByRole("link", { name: "Crea un account" }).first().waitFor();
+  await u.close();
+});
+/** Esegue con l'assistente gia' al tetto della giornata: il rifiuto del server qui e' il risultato giusto. */
+const atLimit = async (fn: () => Promise<void>) => {
+  const expected = problems.length;
+  process.env.AI_LIMIT_STUDENT_DAILY_USD = process.env.AI_LIMIT_TEACHER_DAILY_USD = "0";
+  try {
+    await fn();
+  } finally {
+    delete process.env.AI_LIMIT_STUDENT_DAILY_USD;
+    delete process.env.AI_LIMIT_TEACHER_DAILY_USD;
+    problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.endsWith("-> 429")));
+  }
+};
+const LIMIT = "Per oggi hai raggiunto il limite di uso dell'assistente";
+await step("A tetto raggiunto l'interrogazione dice perché", async () => {
+  const who = student("tetto");
+  await db.execute(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${dir.cls.id}, ${who.id}, ${who.name})`);
+  const u = await openAs(who, true);
+  await u.page.goto(`${base}/studio/material/${dir.material}/orale`);
+  await u.page.getByRole("button", { name: /Siediti alla cattedra/ }).click();
+  await u.page.getByText("Che cosa accade alla domanda se il prezzo sale?").waitFor();
+  await atLimit(async () => {
+    await u.page.locator("textarea").fill("La domanda cala.");
+    await u.page.locator("textarea").press("Enter");
+    await u.page.getByText(LIMIT).first().waitFor();
+    await u.page.waitForTimeout(500);
+    await u.page.screenshot({ path: path.join(OUT, "tetto-interrogazione-telefono.png") });
+    if ((await u.page.locator("textarea").inputValue()) !== "La domanda cala.") problem("la risposta scritta e' andata persa");
+  });
+  await db.execute(sql`DELETE FROM students WHERE auth_user_id = ${who.id}`);
+  await u.close();
+});
+await step("A tetto raggiunto anche il docente legge perché", async () => {
+  // "Genera domande" compare solo dove non ce ne sono ancora.
+  const empty = await id(sql`INSERT INTO materials (teacher_id, title, subject, grade_level, content)
+    VALUES (${dir.teacher}, 'Senza domande', 'Diritto', '2° anno', 'Il contratto.') RETURNING id`);
+  await db.execute(sql`INSERT INTO material_classes (material_id, class_id) VALUES (${empty}, ${dir.cls.id})`);
+  for (const name of ["Genera versione semplificata", "Genera Domande AI"]) {
+    await td.page.goto(`${base}/cattedra/material/${empty}`);
+    await atLimit(async () => {
+      await td.page.getByRole("button", { name }).first().click();
+      await td.page.getByText(LIMIT).first().waitFor();
+    });
+  }
+}, td.page);
+await step("Chi è già dentro non cambia password senza link", async () => {
+  const other = student("altro");
+  const u = await openAs(other, true);
+  const refused = async (what: string) => {
+    await u.page.getByText("Link non valido o scaduto").waitFor();
+    if (await u.page.locator("input[type=password]").count()) problem(`${what}: mostra il modulo`);
+  };
+  await u.page.goto(`${base}/nuova-password`);
+  await refused("senza link");
+  await u.page.screenshot({ path: path.join(OUT, "link-non-valido-telefono.png") });
+  await u.page.goto(base);
+  await u.page.goto(`${base}/nuova-password${EXPIRED_HASH}`);
+  await refused("link scaduto");
+  // Il link buono regge a un ricaricamento, ma vale solo per la persona e la sessione del link.
+  await u.page.goto(base);
+  await u.page.goto(`${base}/nuova-password${recoveryHash(student("del-link"))}`);
+  await u.page.getByText(student("del-link").email).waitFor();
+  await u.page.reload();
+  await u.page.getByLabel("Nuova password", { exact: true }).waitFor();
+  await u.page.evaluate(`localStorage.setItem("sb-fake-auth-token", ${JSON.stringify(JSON.stringify({ access_token: h.tokenFor(other), refresh_token: "r", token_type: "bearer", expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, user: authUserOf(other) }))})`);
+  await u.page.reload();
+  await refused("un'altra persona dopo il link");
+  // Un link scaduto aperto nella stessa finestra annulla anche quello buono di prima.
+  await u.page.goto(base);
+  await u.page.goto(`${base}/nuova-password${recoveryHash(student("del-link"))}`);
+  await u.page.getByLabel("Nuova password", { exact: true }).waitFor();
+  await u.page.goto(`${base}/nuova-password${EXPIRED_HASH}`);
+  await refused("link scaduto dopo uno buono");
+  await u.close();
+});
 await step("Chi ha dimenticato la password ne sceglie un'altra", async () => {
-  const u = await openAs(student("smemorato"));
   // Prima da fuori: chiede il link.
   const ctx = await browser.newContext({ locale: "it-IT" });
   let asked = "";
@@ -403,17 +535,73 @@ await step("Chi ha dimenticato la password ne sceglie un'altra", async () => {
   await page.getByText("Controlla la tua email").waitFor();
   if (!asked.includes("/recover") || !decodeURIComponent(asked).includes(`${base}/nuova-password`)) problem(`richiesta inattesa: ${asked}`);
   await page.goto(`${base}/nuova-password`);
-  await page.getByText("Link scaduto").waitFor();
+  await page.getByText("Link non valido o scaduto").waitFor();
   // Un link che arriva alla home finisce comunque sulla pagina giusta.
   await page.goto(`${base}/#access_token=x&type=recovery`);
   await page.waitForURL(/nuova-password/);
   await ctx.close();
-  // Poi dal link: la sessione c'e' gia'.
-  await u.page.goto(`${base}/nuova-password`);
-  await u.page.getByLabel("Nuova password").fill("nuova-segreta");
+  // Poi dal link.
+  const smemorato = student("smemorato");
+  const u = await openAs(smemorato, true);
+  let refusal: { status: number; json: object } | null = null;
+  let othersFail = true;
+  await u.page.route("http://fake.local/**", (route: any) => {
+    const r = route.request();
+    if (refusal && r.method() === "PUT") return route.fulfill(refusal);
+    if (othersFail && r.url().includes("scope=others")) return route.fulfill({ status: 500, json: {} });
+    return route.fallback();
+  });
+  await u.page.goto(`${base}/${recoveryHash(smemorato)}`);
+  const first = u.page.getByLabel("Nuova password", { exact: true });
+  const again = u.page.getByLabel("Ripeti la password");
+  const save = u.page.getByRole("button", { name: "Salva la password" });
+  await first.fill("nuova-segreta");
+  await again.fill("nuova-segretta");
+  await save.click();
+  await u.page.getByText("Le due password non coincidono").waitFor();
   await u.page.screenshot({ path: path.join(OUT, "nuova-password.png") });
-  await u.page.getByRole("button", { name: "Salva la password" }).click();
+  await again.fill("nuova-segreta");
+  for (const [answer, message] of [
+    [{ status: 422, json: { code: 422, error_code: "weak_password", msg: "Password is known to be weak", weak_password: { reasons: ["pwned"] } } }, /elenchi di password rubate/],
+    [{ status: 503, json: {} }, /Qualcosa non ha funzionato/],
+    [{ status: 418, json: { msg: "Some brand new error" } }, /Qualcosa non ha funzionato/],
+  ] as const) {
+    refusal = answer;
+    await save.click();
+    await u.page.getByText(message).waitFor();
+  }
+  refusal = null;
+  await save.click();
+  await u.page.getByText("gli altri dispositivi potrebbero essere ancora collegati").waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "altri-dispositivi-telefono.png") });
+  othersFail = false;
+  await u.page.getByRole("button", { name: "Riprova a scollegarli" }).click();
   await u.page.waitForURL(`${base}/entra-in-classe`);
+  await u.page.goto(`${base}/nuova-password`);
+  await u.page.getByText("Link non valido o scaduto").waitFor();
+  await u.close();
+});
+await step("Senza rete l'accesso lo dice in italiano", async () => {
+  const ctx = await browser.newContext({ locale: "it-IT" });
+  await ctx.route("http://fake.local/**", (route: any) => route.abort("internetdisconnected"));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(`${base}/sign-in`);
+  await page.getByLabel("Email").fill("anna@prova.it");
+  await page.getByLabel("Password").fill("segreta");
+  await page.getByRole("button", { name: "Accedi" }).click();
+  await page.getByText("Controlla la connessione").waitFor();
+  await ctx.close();
+});
+await step("Uno studente non può accettare un invito da docente", async () => {
+  const who = student("invitato");
+  const token = `invito-${run}`;
+  await db.execute(sql`INSERT INTO invites (institution_id, email, role, token) VALUES (${eco.inst}, ${who.email}, 'docente', ${token})`);
+  const u = await openAs(who, true);
+  await u.page.goto(`${base}/invito/${token}`);
+  await u.page.getByText("Sei entrato come studente").waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "invito-studente-telefono.png") });
+  if (await u.page.getByRole("button", { name: /Accetta/ }).count()) problem("offre di accettare");
   await u.close();
 });
 await step("L'informativa si legge senza accedere", async () => {
@@ -421,8 +609,13 @@ await step("L'informativa si legge senza accedere", async () => {
   const page = await ctx.newPage();
   const outside: string[] = [];
   page.on("request", (r: any) => { if (!r.url().startsWith(base) && !r.url().startsWith("data:")) outside.push(r.url()); });
-  await page.goto(`${base}/privacy`);
+  // Dal piè di pagina, dopo aver scorso: si parte comunque dall'alto.
+  await page.goto(base);
+  await page.getByRole("link", { name: "Informativa sui dati" }).click();
   await page.getByRole("heading", { name: "Come trattiamo i tuoi dati" }).waitFor();
+  await page.waitForTimeout(200);
+  const top: number = await page.evaluate("window.scrollY");
+  if (top > 0) problem(`l'informativa si apre a ${top}px dall'alto`);
   await page.screenshot({ path: path.join(OUT, "privacy.png") });
   if (outside.length) problem(`richieste a terzi: ${outside.join(", ")}`);
   await ctx.close();

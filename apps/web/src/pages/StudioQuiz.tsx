@@ -183,7 +183,7 @@ export default function StudioQuiz() {
             <CardContent className="p-8 space-y-6">
               <div className="text-center space-y-2">
                 <h1 className="text-2xl font-bold text-secondary">Quiz: {material.title}</h1>
-                <p className="text-muted-foreground">{questions.length} domande a risposta aperta, scelte per te.</p>
+                <p className="text-muted-foreground">{questions.length === 1 ? "1 domanda a risposta aperta, scelta" : `${questions.length} domande a risposta aperta, scelte`} per te.</p>
               </div>
 
               <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
@@ -226,7 +226,7 @@ export default function StudioQuiz() {
             <p className="text-muted-foreground">Esercitazione a richiamo attivo</p>
           </div>
           <div className="text-sm font-medium bg-secondary/10 text-secondary px-3 py-1 rounded-full">
-            {questions.length} Domande
+            {questions.length} {questions.length === 1 ? "domanda" : "domande"}
           </div>
         </div>
 

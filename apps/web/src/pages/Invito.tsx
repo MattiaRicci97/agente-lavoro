@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useLocation, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { customFetch } from "@sillabo/api-client-react";
+import { customFetch, useGetMe, getGetMeQueryKey } from "@sillabo/api-client-react";
 import { useAuth } from "@/lib/auth";
 import { Logo } from "@/components/Logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +40,8 @@ export default function Invito() {
     queryFn: () => customFetch<InvitePreview>(`/api/invites/${token}`, { responseType: "json" }),
     retry: false,
   });
+  // Un account da studente non puo' accettare: si dice prima, invece di offrire un pulsante che fallisce.
+  const { data: me, isLoading: meLoading } = useGetMe({ query: { enabled: isSignedIn, queryKey: getGetMeQueryKey() } });
   const wrongAccount = isSignedIn && !!data?.email && data.email.trim().toLowerCase() !== user?.email.trim().toLowerCase();
 
   // Finché l'utente non è loggato, ricordiamo l'invito così da tornarci dopo.
@@ -84,7 +86,7 @@ export default function Invito() {
     </div>
   );
 
-  if (isLoading || !isLoaded) {
+  if (isLoading || !isLoaded || (isSignedIn && meLoading)) {
     return (
       <Frame>
         <Skeleton className="h-6 w-48 mx-auto" />
@@ -165,6 +167,16 @@ export default function Invito() {
           </Button>
           <Button variant="outline" className="w-full" onClick={skip}>
             Resta con questo account
+          </Button>
+        </div>
+      ) : me?.role === "studente" ? (
+        <div className="space-y-3">
+          <p className="rounded-lg border border-amber-300/60 bg-amber-50/60 p-3 text-sm text-amber-900">
+            Sei entrato come studente, e questo invito è per un docente: con questo account non si può accettare. Se insegni,
+            chiedi all'istituto un invito a un altro indirizzo email.
+          </p>
+          <Button className="w-full" onClick={skip}>
+            Vai alla piattaforma
           </Button>
         </div>
       ) : isSignedIn ? (

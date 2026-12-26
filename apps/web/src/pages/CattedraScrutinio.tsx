@@ -366,8 +366,12 @@ export default function CattedraScrutinio() {
     for (const [i, e] of todo.entries()) {
       try {
         await draft.mutateAsync(e.id);
-      } catch {
-        // Un fallimento singolo non deve fermare la classe.
+      } catch (err: any) {
+        // Un fallimento singolo non deve fermare la classe; il tetto dell'assistente si', e si dice.
+        if (err?.status === 429) {
+          fail("L'assistente non è disponibile adesso.")(err);
+          break;
+        }
       }
       setBulk({ done: i + 1, total: todo.length });
     }
@@ -546,8 +550,8 @@ export default function CattedraScrutinio() {
                     setDraftingId(e.id);
                     try {
                       await draft.mutateAsync(e.id);
-                    } catch {
-                      toast({ title: "Bozza non riuscita", variant: "destructive" });
+                    } catch (err: any) {
+                      toast({ title: "Bozza non riuscita", description: err?.data?.error ?? "Riprova tra un momento.", variant: "destructive" });
                     }
                     setDraftingId(null);
                   }}

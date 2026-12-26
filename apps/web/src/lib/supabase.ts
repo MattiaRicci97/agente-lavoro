@@ -16,4 +16,11 @@ if (/(^#|&)type=recovery(&|$)/.test(window.location.hash) && window.location.pat
   window.history.replaceState(null, "", RESET_PASSWORD_PATH + window.location.hash);
 }
 
+/** Con che indirizzo si e' aperta la pagina. Va letto prima che Supabase lo ripulisca. */
+export const landedOn: "recupero" | "errore" | "altro" = (() => {
+  const params = [window.location.hash.slice(1), window.location.search].map((p) => new URLSearchParams(p));
+  if (params.some((p) => p.has("error") || p.has("error_code") || p.has("error_description"))) return "errore";
+  return params[0].get("type") === "recovery" && params[0].has("access_token") ? "recupero" : "altro";
+})();
+
 export const supabase = createClient(url, anonKey);

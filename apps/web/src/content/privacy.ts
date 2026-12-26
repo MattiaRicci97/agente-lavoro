@@ -6,7 +6,7 @@
  * completa un legale. Finche' DRAFT e' vero la pagina lo dice in cima.
  */
 export const DRAFT = true;
-export const PRIVACY_UPDATED = "23 dicembre 2026";
+export const PRIVACY_UPDATED = "26 dicembre 2026";
 
 export interface PrivacySection {
   title: string;
@@ -26,8 +26,8 @@ export const PRIVACY: PrivacySection[] = [
     title: "Quali dati raccogliamo",
     body: ["Solo quelli che servono a far funzionare il corso:"],
     items: [
-      "Account: nome, email, password (conservata in forma cifrata, noi non la vediamo), ruolo di docente o studente.",
-      "Studenti: corsi frequentati, risposte ai quiz, testi, foto dei compiti, registrazioni audio delle esposizioni, interrogazioni simulate, domande e commenti in bacheca, materiali e avvisi aperti, progressi sugli argomenti.",
+      "Account: nome, email, password (è conservata cifrata; quando cancelli l'account la verifichiamo e non la conserviamo), ruolo di docente o studente.",
+      "Studenti: corsi frequentati, risposte ai quiz, testi, foto dei compiti, registrazioni audio delle esposizioni, interrogazioni simulate, domande e commenti in bacheca, materiali e avvisi aperti, progressi sugli argomenti, osservazioni private che un docente scrive su di te (le vede solo chi le ha scritte).",
       "Valutazioni: proposte dell'assistente, voti e giudizi firmati dai docenti, scrutini.",
       "Docenti: materie, istituti e tipo di contratto se li inserisci, materiali caricati, osservazioni private sugli studenti.",
       "Segnalazione BES/DSA: solo se la inserisce lo studente o l'istituto. È un dato sulla salute e ha una sezione dedicata più sotto.",
@@ -60,7 +60,8 @@ export const PRIVACY: PrivacySection[] = [
   },
   {
     title: "Chi può vedere i tuoi dati",
-    body: ["Ogni docente vede solo i corsi in cui insegna. Fuori dall'istituto, i dati passano da questi fornitori:"],
+    body: ["Ogni docente vede solo i corsi in cui insegna. Chi fa parte dell'istituto può vedere anche dati riassuntivi di tutti i suoi corsi, senza nomi di studenti: quanti sono, i risultati medi, gli argomenti più difficili.",
+      "Fuori dall'istituto, i dati passano da questi fornitori:"],
     items: [
       "Supabase: account, database e file. I dati sono conservati a Francoforte, in Germania.",
       "Vercel: ospita il sito e i programmi che lo fanno funzionare, eseguiti a Francoforte. È una società statunitense.",
@@ -78,7 +79,8 @@ export const PRIVACY: PrivacySection[] = [
     title: "Per quanto tempo li conserviamo",
     body: [
       "Finché l'account è attivo e l'istituto usa Sillabo. Quando uno studente viene tolto da un corso, cancelliamo ciò che ha fatto in quel corso. Quando cancelli l'account, cancelliamo i tuoi dati da tutti i corsi, compresi i file.",
-      "Se un docente cancella l'account, i materiali usati nei corsi e i voti già firmati restano al corso, senza il suo nome.",
+      "In entrambi i casi si cancellano anche i voti firmati dai docenti e, a scuola, le schede di scrutinio: da Sillabo non si possono recuperare.",
+      "Se un docente cancella l'account, i materiali usati nei corsi, i voti già firmati, gli avvisi e le risposte in bacheca restano al corso, senza il suo nome.",
       "Copie di sicurezza: [durata]. Limite massimo di conservazione a fine corso: [da concordare con l'istituto].",
     ],
   },
@@ -92,7 +94,7 @@ export const PRIVACY: PrivacySection[] = [
   {
     title: "Se hai meno di 18 anni",
     body: [
-      "Puoi usare Sillabo solo se lo ha attivato la tua scuola. [Informativa alle famiglie ed eventuale consenso: da definire con l'istituto; in Italia sotto i 14 anni il consenso ai servizi online lo danno i genitori.]",
+      "Sillabo è pensato per essere usato con la tua scuola. [Informativa alle famiglie ed eventuale consenso: da definire con l'istituto; in Italia sotto i 14 anni il consenso ai servizi online lo danno i genitori.]",
     ],
   },
   {
