@@ -25,10 +25,10 @@ const schema = z
     title: z.string().min(1, "Il titolo è obbligatorio"),
     subject: z.string().min(1, "La materia è obbligatoria"),
     gradeLevel: z.string().min(1, "La classe è obbligatoria"),
-    content: z.string().default(""),
+    content: z.string(),
     fileUrl: z.string().optional(),
     fileName: z.string().optional(),
-    classIds: z.array(z.string()).default([]),
+    classIds: z.array(z.string()),
   })
   .refine((data) => data.content.trim().length >= 10 || !!data.fileUrl, {
     message: "Carica un file (PDF/Word) o incolla il contenuto del materiale (almeno 10 caratteri)",

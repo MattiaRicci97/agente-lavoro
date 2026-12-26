@@ -435,6 +435,21 @@ await step("Chi non ha un codice da spendere lo scrive quando crea l'istituto", 
   await u.page.getByText(`Istituto solo ${run}`).first().waitFor();
   await u.close();
 });
+await step("Il modulo di un nuovo materiale dice cosa manca, e poi salva", async () => {
+  await td.page.goto(`${base}/cattedra/nuovo`);
+  const save = td.page.getByRole("button", { name: "Salva e Procedi" });
+  await save.click();
+  for (const missing of ["Il titolo è obbligatorio", "La materia è obbligatoria", "La classe è obbligatoria"]) await td.page.getByText(missing).waitFor();
+  await td.page.getByLabel("Titolo dell'argomento").fill("Il contratto");
+  await td.page.getByLabel("Materia").fill("Diritto");
+  await td.page.getByRole("combobox").filter({ hasText: "Seleziona la classe" }).click();
+  await td.page.getByRole("option").first().click();
+  await save.click();
+  await td.page.getByText(/Carica un file .* o incolla il contenuto del materiale/).waitFor();
+  await td.page.locator("textarea").first().fill("Il contratto e' un accordo fra due parti.");
+  await save.click();
+  await td.page.getByText("Materiale caricato con successo").first().waitFor();
+}, td.page);
 await step("Il docente toglie uno studente dal corso", async () => {
   const gone = student("tolto");
   const sid = await id(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${dir.cls.id}, ${gone.id}, 'Ugo Tolto') RETURNING id`);
