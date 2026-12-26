@@ -289,7 +289,10 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
 
       const alone = await remove(t.token);
       expect(alone.status).toBe(409);
-      expect(await error(alone)).toContain("unico docente");
+      const [{ name }] = await rows<{ name: string }>(sql`SELECT name FROM classes WHERE id = ${c.cls}`);
+      expect(await error(alone)).toBe(
+        `Sei l'unico docente di "${name}", che ha ancora studenti iscritti. Aggiungi prima un collega al corso: studenti e voti restano dove sono.`,
+      );
       await db.execute(sql`INSERT INTO class_teachers (class_id, teacher_id, role) VALUES (${c.cls}, ${heir.tid}, 'docente')`);
       await member(inst, heir.tid, "docente");
       expect(await error(await remove(t.token))).toContain("unico amministratore");

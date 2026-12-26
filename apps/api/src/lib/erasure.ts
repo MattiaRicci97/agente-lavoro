@@ -153,7 +153,7 @@ async function detachTeacher(tx: Tx, teacherId: number, email: string): Promise<
       const [{ count }] = (await tx.execute(sql`SELECT count(*)::int AS count FROM students WHERE class_id = ${c.classId}`)).rows as Array<{ count: number }>;
       if (count > 0) {
         throw new ErasureBlocked(
-          `Sei l'unico docente di "${c.name}", che ha ancora studenti iscritti. Aggiungi prima un collega al corso, oppure togli gli studenti.`,
+          `Sei l'unico docente di "${c.name}", che ha ancora studenti iscritti. Aggiungi prima un collega al corso: studenti e voti restano dove sono.`,
         );
       }
       await tx.delete(classesTable).where(eq(classesTable.id, c.classId));
