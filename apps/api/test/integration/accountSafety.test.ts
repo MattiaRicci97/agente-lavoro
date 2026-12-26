@@ -308,4 +308,60 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect((await h.api("/classes", { token: t.token })).status).toBe(403);
     });
   });
+
+  describe("Le righe piu' vecchie, che ricordano solo il nome", () => {
+    /** Due corsi con una dispensa in comune e una solo del primo, e righe vecchie su entrambe. */
+    async function sharedCourses(name: string) {
+      const inst = await institution();
+      const t = await teacher();
+      const [a, b] = [await course(inst, t), await course(inst, t)];
+      await db.execute(sql`INSERT INTO material_classes (material_id, class_id) VALUES (${b.material}, ${a.cls})`);
+      for (const c of [a, b]) {
+        await db.execute(sql`INSERT INTO review_items (material_id, student_name, topic, due_date) VALUES (${c.material}, ${name}, 'Vecchio', '2030-01-01')`);
+        await db.execute(sql`UPDATE written_exams SET student_name = ${name}, student_answer = 'Risposta', grade = 7, feedback = 'Bene' WHERE id = ${c.exam}`);
+      }
+      const left = async (c: Course) => ({
+        reviews: (await rows(sql`SELECT 1 FROM review_items WHERE material_id = ${c.material} AND student_id IS NULL`)).length,
+        grade: (await rows<{ grade: number | null }>(sql`SELECT grade FROM written_exams WHERE id = ${c.exam}`))[0].grade,
+      });
+      const join = (s: { id: string; name: string }, c: Course) =>
+        id(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${c.cls}, ${s.id}, ${s.name}) RETURNING id`);
+      return { t, a, b, left, join };
+    }
+    const KEPT = { reviews: 1, grade: 7 };
+    const GONE = { reviews: 0, grade: null };
+    const deleteMe = (token: string) => h.api("/me/delete", { method: "POST", token, json: { password: "password-giusta" } });
+
+    it("un omonimo in un altro corso con lo stesso materiale non perde le sue", async () => {
+      const s = user("studente", `Elena ${run}`);
+      const twin = user("studente", s.name);
+      const { a, b, left, join } = await sharedCourses(s.name);
+      await join(s, a);
+      await join(twin, b);
+      expect((await deleteMe(s.token)).status).toBe(204);
+      expect(await left(b)).toEqual(KEPT);
+      expect(await left(a)).toEqual(GONE);
+      // Rimasto solo, il secondo porta via anche quelle in dubbio.
+      expect((await deleteMe(twin.token)).status).toBe(204);
+      expect(await left(b)).toEqual(GONE);
+    });
+    it("la stessa persona in due corsi non e' un omonimo di se stessa, in qualunque ordine si sia iscritta", async () => {
+      for (const reverse of [false, true]) {
+        const s = user("studente", `Fabio ${n} ${run}`);
+        const { a, b, left, join } = await sharedCourses(s.name);
+        for (const c of reverse ? [b, a] : [a, b]) await join(s, c);
+        expect((await deleteMe(s.token)).status).toBe(204);
+        expect([await left(a), await left(b)]).toEqual([GONE, GONE]);
+      }
+    });
+    it("chi esce da un corso solo tiene le righe che possono essere dell'altro", async () => {
+      const s = user("studente", `Gaia ${run}`);
+      const { t, a, b, left, join } = await sharedCourses(s.name);
+      const sid = await join(s, a);
+      await join(s, b);
+      expect((await h.api(`/students/${sid}`, { method: "DELETE", token: t.token })).status).toBe(204);
+      expect(await left(a)).toEqual(GONE);
+      expect(await left(b)).toEqual(KEPT);
+    });
+  });
 });
