@@ -4,6 +4,8 @@ import { setAuthTokenGetter } from "@sillabo/api-client-react";
 import { supabase, RESET_PASSWORD_PATH } from "./supabase";
 import { publicOrigin } from "./native";
 import { unregisterDevice } from "./devices";
+import { authErrorMessage } from "./authErrors";
+import { isRecoverySession } from "./passwordRecovery";
 
 export interface AuthUser {
   id: string;
@@ -25,8 +27,10 @@ interface AuthContextValue {
   ) => Promise<{ error: string | null; needsEmailConfirmation: boolean }>;
   /** Manda il link per scegliere una nuova password. */
   requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
-  /** Cambia la password di chi e' entrato (anche dal link ricevuto) e chiude le altre sessioni. */
+  /** Cambia la password di chi e' arrivato dal link ricevuto per email. */
   changePassword: (password: string) => Promise<{ error: string | null }>;
+  /** Scollega gli altri dispositivi: se la password era finita in mano a qualcuno, qui perde l'accesso. */
+  closeOtherSessions: () => Promise<{ error: string | null }>;
   signOut: (options?: { redirectUrl?: string }) => Promise<void>;
 }
 
@@ -48,6 +52,16 @@ setAuthTokenGetter(async () => {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
 });
+
+/** L'esito di una chiamata a Supabase, con l'errore gia' in italiano. */
+async function attempt(call: () => Promise<{ error: unknown }>): Promise<{ error: string | null }> {
+  try {
+    const { error } = await call();
+    return { error: error ? authErrorMessage(error) : null };
+  } catch (err) {
+    return { error: authErrorMessage(err) };
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -73,35 +87,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       isLoaded,
       isSignedIn: !!session,
-      signIn: async (email, password) => {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        return { error: error ? translateAuthError(error.message) : null };
-      },
+      signIn: (email, password) => attempt(() => supabase.auth.signInWithPassword({ email, password })),
       signUp: async (fullName, email, password) => {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { data: { full_name: fullName } },
+        let confirm = false;
+        const { error } = await attempt(async () => {
+          const result = await supabase.auth.signUp({ email, password, options: { data: { full_name: fullName } } });
+          // Se la conferma email e' attiva, Supabase non restituisce una sessione.
+          confirm = !result.data.session;
+          return result;
         });
-        if (error) {
-          return { error: translateAuthError(error.message), needsEmailConfirmation: false };
-        }
-        // Se la conferma email e' attiva, Supabase non restituisce una sessione.
-        return { error: null, needsEmailConfirmation: !data.session };
+        return { error, needsEmailConfirmation: !error && confirm };
       },
-      requestPasswordReset: async (email) => {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: publicOrigin() + RESET_PASSWORD_PATH,
-        });
-        return { error: error ? translateAuthError(error.message) : null };
-      },
+      requestPasswordReset: (email) =>
+        attempt(() => supabase.auth.resetPasswordForEmail(email, { redirectTo: publicOrigin() + RESET_PASSWORD_PATH })),
       changePassword: async (password) => {
-        const { error } = await supabase.auth.updateUser({ password });
-        if (error) return { error: translateAuthError(error.message) };
-        // Se la password era finita in mano a qualcuno, qui perde l'accesso.
-        await supabase.auth.signOut({ scope: "others" });
-        return { error: null };
+        const { data } = await supabase.auth.getSession();
+        if (!isRecoverySession(data.session)) return { error: "Il link è scaduto: chiedine un altro" };
+        return attempt(() => supabase.auth.updateUser({ password }));
       },
+      closeOtherSessions: () => attempt(() => supabase.auth.signOut({ scope: "others" })),
       signOut: async (options) => {
         // Prima di perdere la sessione: altrimenti l'API non saprebbe chi sgancia il telefono.
         await unregisterDevice();
@@ -121,22 +125,4 @@ export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth deve essere usato dentro <AuthProvider>");
   return ctx;
-}
-
-function translateAuthError(message: string): string {
-  const map: Array<[RegExp, string]> = [
-    [/invalid login credentials/i, "Email o password non corretti"],
-    [/user already registered/i, "Esiste gia' un account con questa email"],
-    [/password should be at least/i, "La password deve avere almeno 6 caratteri"],
-    [/email not confirmed/i, "Devi prima confermare la tua email: controlla la casella di posta"],
-    [/unable to validate email/i, "Indirizzo email non valido"],
-    [/different from the old password/i, "La nuova password deve essere diversa da quella attuale"],
-    [/session (missing|not found)|jwt expired/i, "Il link è scaduto: chiedine un altro"],
-    [/for security purposes|only request this/i, "Hai appena chiesto un link: aspetta un minuto prima di riprovare"],
-    [/rate limit/i, "Troppi tentativi: riprova tra qualche minuto"],
-  ];
-  for (const [re, translated] of map) {
-    if (re.test(message)) return translated;
-  }
-  return message;
 }

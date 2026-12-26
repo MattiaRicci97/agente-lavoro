@@ -33,8 +33,6 @@ export default function SignUp() {
         return;
       }
       setLocation("/");
-    } catch (err: any) {
-      setError(err?.message ?? "Impossibile completare la registrazione. Riprova.");
     } finally {
       setLoading(false);
     }
