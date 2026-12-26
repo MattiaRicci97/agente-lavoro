@@ -13,6 +13,7 @@ import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
 import PasswordDimenticata from "./pages/PasswordDimenticata";
 import NuovaPassword from "./pages/NuovaPassword";
+import AccountCancellato from "./pages/AccountCancellato";
 import Privacy from "./pages/Privacy";
 import Onboarding from "./pages/Onboarding";
 import Invito, { PENDING_INVITE_KEY } from "./pages/Invito";
@@ -184,6 +185,7 @@ function Router() {
       <Route path="/password-dimenticata" component={PasswordDimenticata} />
       <Route path="/nuova-password" component={NuovaPassword} />
       <Route path="/privacy" component={Privacy} />
+      <Route path="/account-cancellato" component={AccountCancellato} />
 
       <Route path="/onboarding">
         <AuthedAllowUnroledGate>

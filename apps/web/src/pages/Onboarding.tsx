@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useSetRole } from "@sillabo/api-client-react";
 import { SetRoleInputRole } from "@sillabo/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,13 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
-import { BookOpen, GraduationCap, Loader2 } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { BookOpen, GraduationCap, Loader2, LogOut } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Onboarding() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { signOut } = useAuth();
   const setRole = useSetRole();
   const [selected, setSelected] = useState<"docente" | "studente" | null>(null);
   const [askCode, setAskCode] = useState(false);
@@ -123,6 +125,16 @@ export default function Onboarding() {
             </Button>
           </form>
         )}
+
+        <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+          <Button variant="ghost" size="sm" onClick={() => signOut({ redirectUrl: "/" })}>
+            <LogOut className="mr-2 h-4 w-4" />
+            Esci
+          </Button>
+          <Link href="/privacy" className="hover:underline">
+            Informativa sui dati
+          </Link>
+        </div>
       </div>
     </div>
   );

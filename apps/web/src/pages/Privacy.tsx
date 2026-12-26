@@ -1,8 +1,14 @@
+import { useLayoutEffect } from "react";
 import { Link } from "wouter";
 import { Logo } from "@/components/Logo";
 import { DRAFT, PRIVACY, PRIVACY_UPDATED } from "@/content/privacy";
 
 export default function Privacy() {
+  // Ci si arriva anche dal pie' di pagina: senza, si aprirebbe a meta' testo.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
   return (
     <div className="min-h-[100dvh] bg-background">
       <header className="mx-auto max-w-2xl px-6 py-6">

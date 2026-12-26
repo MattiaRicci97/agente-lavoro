@@ -19,11 +19,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Loader2 } from "lucide-react";
 
+/** Ogni frase descrive cio' che fa apps/api/src/lib/erasure.ts. */
 const WHAT_GOES = {
-  studente:
-    "Spariscono da tutti i corsi il tuo nome, i compiti, le foto, le registrazioni, i quiz, i progressi e anche i voti firmati dai docenti.",
-  docente:
-    "Spariscono il tuo profilo, le osservazioni private e i materiali che non hai condiviso. I materiali dei corsi e i voti già firmati restano ai corsi, senza il tuo nome.",
+  studente: [
+    "Spariscono da tutti i corsi il tuo nome, i compiti, le foto, le registrazioni, i quiz, i progressi e anche i voti firmati dai docenti. I tuoi docenti non li vedranno più in Sillabo e nessuno può recuperarli.",
+    "Per tornare serve un nuovo account, e dovrai chiedere di nuovo di entrare nei corsi. Parlane prima con un docente e, se sei minorenne, con un genitore.",
+  ],
+  docente: [
+    "Spariscono il tuo profilo, le osservazioni private e i materiali che non hai condiviso. Spariscono anche i corsi senza studenti di cui sei l'unico docente e l'istituto che amministri, se resta vuoto.",
+    "I materiali dei corsi, gli avvisi in bacheca e i voti già firmati restano ai corsi, senza il tuo nome. Non si può tornare indietro.",
+  ],
 };
 
 export function DeleteAccountCard({ role }: { role: "studente" | "docente" }) {
@@ -33,7 +38,7 @@ export function DeleteAccountCard({ role }: { role: "studente" | "docente" }) {
 
   const remove = useMutation({
     mutationFn: () => customFetch<void>("/api/me/delete", { method: "POST", body: JSON.stringify({ password }) }),
-    onSuccess: () => signOut({ redirectUrl: "/" }),
+    onSuccess: () => signOut({ redirectUrl: "/account-cancellato" }),
     onError: (err: any) => setError(err?.data?.error ?? "La cancellazione non è riuscita. Riprova."),
   });
 
@@ -64,7 +69,13 @@ export function DeleteAccountCard({ role }: { role: "studente" | "docente" }) {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Cancellare il tuo account?</AlertDialogTitle>
-              <AlertDialogDescription>{WHAT_GOES[role]} Non si può tornare indietro.</AlertDialogDescription>
+              <AlertDialogDescription asChild>
+                <div className="space-y-2">
+                  {WHAT_GOES[role].map((p) => (
+                    <p key={p}>{p}</p>
+                  ))}
+                </div>
+              </AlertDialogDescription>
             </AlertDialogHeader>
             <form
               onSubmit={(e) => {
