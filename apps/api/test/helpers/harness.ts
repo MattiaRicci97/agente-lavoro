@@ -35,6 +35,8 @@ export interface Harness {
   anthropicReplies(fn: (request: { system?: string; messages: unknown[] }) => string | unknown[]): void;
   /** Le richieste ricevute dal finto Anthropic, per controllare cosa e' stato inviato. */
   anthropicRequests: Array<{ system?: string; messages: unknown[] }>;
+  /** I file che il deposito finto fa scaricare (chiave: percorso senza "/objects/"). */
+  storedFiles: Set<string>;
   /** I file che l'API ha chiesto al deposito di cancellare. */
   removedFiles: string[];
   /** Simula un deposito dei file che rifiuta la cancellazione. */
@@ -49,6 +51,7 @@ export async function startHarness(): Promise<Harness> {
   if (!databaseUrl) throw new Error("TEST_DATABASE_URL non impostata");
 
   const users = new Map<string, FakeUser>();
+  const storedFiles = new Set<string>();
   const removedFiles: string[] = [];
   let storageFailing = false;
   let usage = { input_tokens: 1, output_tokens: 1 };
@@ -91,6 +94,12 @@ export async function startHarness(): Promise<Harness> {
       const ok = [...users.values()].some((u) => u.email === email && (u.password ?? "password-giusta") === password);
       res.writeHead(ok ? 200 : 400, { "content-type": "application/json" });
       res.end(JSON.stringify(ok ? { access_token: "x" } : { error_code: "invalid_credentials" }));
+      return;
+    }
+    const download = req.method === "GET" && /^\/storage\/v1\/object\/(?:authenticated\/)?materials\/([^?]+)/.exec(req.url ?? "");
+    if (download && storedFiles.has(decodeURIComponent(download[1]))) {
+      res.writeHead(200, { "content-type": "application/octet-stream" });
+      res.end("contenuto di prova");
       return;
     }
     if (req.method === "DELETE" && req.url?.startsWith("/storage/v1/object/materials")) {
@@ -185,6 +194,7 @@ export async function startHarness(): Promise<Harness> {
       reply = fn;
     },
     anthropicRequests,
+    storedFiles,
     removedFiles,
     storageFails(fails) {
       storageFailing = fails;

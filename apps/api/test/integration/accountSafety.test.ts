@@ -180,6 +180,53 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect(r.status).toBe(429);
       expect(await error(r)).toContain("questo mese");
     });
+    it("se la foto non si corregge, si dice che non e' arrivata al docente e cosa fare", async () => {
+      const c = await course(await institution(), await teacher());
+      const s = user("studente");
+      await enrol(s, c);
+      const key = `uploads/${s.id}/3f2b8c1e-5a4d-4e6f-9a7b-0c1d2e3f4a5b/f.jpg`;
+      h.storedFiles.add(key);
+      const send = async (token = s.token, path = key) => {
+        const r = await h.api("/photo-corrections", { method: "POST", token, json: { imageObjectPath: `/objects/${path}`, fileName: "f.jpg", subject: "Economia" } });
+        return { status: r.status, error: await error(r) };
+      };
+      const saved = async () => (await rows(sql`SELECT 1 FROM photo_corrections WHERE auth_user_id = ${s.id}`)).length;
+      const before = await saved();
+
+      process.env.AI_LIMIT_STUDENT_DAILY_USD = "0";
+      const today = await send();
+      expect(today.status).toBe(429);
+      expect(today.error).toMatch(/non è stata consegnata al docente.*domani.*direttamente al docente/);
+
+      process.env.AI_LIMIT_MONTHLY_USD = "0";
+      const month = await send();
+      expect(month.status).toBe(429);
+      expect(month.error).toMatch(/non è stata consegnata al docente.*mese prossimo.*direttamente al docente/);
+      delete process.env.AI_LIMIT_STUDENT_DAILY_USD;
+      delete process.env.AI_LIMIT_MONTHLY_USD;
+
+      h.anthropicReplies(() => "questa non e' una correzione");
+      const broken = await send();
+      expect(broken.status).toBe(500);
+      expect(broken.error).toMatch(/non è stata consegnata al docente.*Riprova.*direttamente al docente/);
+      expect(await saved()).toBe(before);
+
+      const outsider = user("studente");
+      const own = key.replace(s.id, outsider.id);
+      h.storedFiles.add(own);
+      const noCourse = await send(outsider.token, own);
+      expect(noCourse.status).toBe(429);
+      expect(noCourse.error).toMatch(/non è stata consegnata.*entri in un corso/);
+    });
+    it("i messaggi del tetto sono scritti con gli accenti", async () => {
+      process.env.AI_LIMIT_MONTHLY_USD = "0";
+      const c = await course(await institution(), await teacher());
+      const s = user("studente");
+      await enrol(s, c);
+      const message = await error(await ask(s.token, c.material));
+      expect(message).toContain("ed è in pausa");
+      expect(message).not.toContain("e' ");
+    });
     it("un tetto con i centesimi non blocca l'assistente", async () => {
       // 4,1 per un milione, in virgola mobile, non e' un numero intero.
       const prima = process.env.AI_LIMIT_TEACHER_DAILY_USD;

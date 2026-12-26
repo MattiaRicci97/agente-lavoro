@@ -58,15 +58,15 @@ export const limits = () => ({
 
 const REACHED = {
   person: "Per oggi hai raggiunto il limite di uso dell'assistente. Riprende domani: tutto il resto di Sillabo funziona.",
-  month: "L'assistente ha raggiunto il limite di spesa di questo mese ed e' in pausa. Tutto il resto di Sillabo funziona.",
+  month: "L'assistente ha raggiunto il limite di spesa di questo mese ed è in pausa. Tutto il resto di Sillabo funziona.",
   outsider: "L'assistente si attiva quando entri in un corso.",
 };
 
 /** Il tetto e' stato raggiunto: riprovare subito non serve. */
 export class AiLimitError extends AiError {
-  constructor(message: string) {
-    super(message);
-    noteLimitReached(message);
+  constructor(readonly limit: keyof typeof REACHED) {
+    super(REACHED[limit]);
+    noteLimitReached(REACHED[limit]);
   }
 }
 
@@ -93,7 +93,7 @@ async function dailyLimitFor(authUserId: string): Promise<number> {
   if (teacher) return limits().teacher;
   const [student] = await db.select({ id: studentsTable.id }).from(studentsTable).where(eq(studentsTable.authUserId, authUserId)).limit(1);
   // Un account appena creato, senza corso, non puo' spendere: se ne aprono quanti se ne vuole.
-  if (!student) throw new AiLimitError(REACHED.outsider);
+  if (!student) throw new AiLimitError("outsider");
   return limits().student;
 }
 
@@ -109,9 +109,9 @@ export async function reserveSpend(params: Anthropic.MessageCreateParamsNonStrea
     .where(gte(aiUsageTable.day, `${day.slice(0, 7)}-01`));
   if (Number(spent) >= limits().month) {
     logger.error({ spentMicros: Number(spent) }, "Tetto mensile dell'assistente raggiunto");
-    throw new AiLimitError(REACHED.month);
+    throw new AiLimitError("month");
   }
-  if (daily <= 0) throw new AiLimitError(REACHED.person);
+  if (daily <= 0) throw new AiLimitError("person");
 
   // Controllo e prenotazione in un colpo solo: due richieste insieme non passano entrambe.
   const [row] = await db
@@ -123,7 +123,7 @@ export async function reserveSpend(params: Anthropic.MessageCreateParamsNonStrea
       setWhere: sql`${aiUsageTable.costMicros} < ${daily}`,
     })
     .returning({ id: aiUsageTable.id });
-  if (!row) throw new AiLimitError(REACHED.person);
+  if (!row) throw new AiLimitError("person");
   return { model: params.model, day, authUserId, micros };
 }
 

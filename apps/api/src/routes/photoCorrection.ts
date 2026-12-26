@@ -6,6 +6,7 @@ import { requireAuth } from "../middlewares/auth";
 import { allEnrolments, chooseCourse, enrolmentsForMaterial, type Enrolment } from "../lib/deliveryCourse";
 import { downloadObject, isOwnUpload } from "../lib/storage";
 import { correctPhotoHomework, type ImageMediaType } from "../lib/ai";
+import { AiLimitError } from "../lib/aiBudget";
 import {
   candidateObjectivesForStudentWork,
   toCandidates,
@@ -37,6 +38,20 @@ function mediaTypeFromName(fileName: string): ImageMediaType | null {
   if (lower.endsWith(".gif")) return "image/gif";
   return null;
 }
+
+/** Senza correzione la foto non viene salvata: chi l'ha mandata deve saperlo, e sapere cosa fare. */
+const NOT_DELIVERED = {
+  person:
+    "La foto non è stata consegnata al docente: per oggi hai raggiunto il limite di uso dell'assistente. " +
+    "Riprova domani, oppure consegna il compito direttamente al docente.",
+  month:
+    "La foto non è stata consegnata al docente: l'assistente ha raggiunto il limite di spesa di questo mese ed è in pausa. " +
+    "Riprova il mese prossimo, oppure consegna il compito direttamente al docente.",
+  outsider: "La foto non è stata consegnata: l'assistente si attiva quando entri in un corso.",
+  other:
+    "La correzione non è riuscita e la foto non è stata consegnata al docente. " +
+    "Riprova, magari con una foto più nitida, oppure consegna il compito direttamente al docente.",
+};
 
 /** Correzione di un compito da foto (studente autenticato). */
 router.post("/photo-corrections", requireAuth, async (req, res): Promise<void> => {
@@ -108,7 +123,9 @@ router.post("/photo-corrections", requireAuth, async (req, res): Promise<void> =
     );
   } catch (err) {
     req.log.error({ err }, "Correzione foto fallita");
-    res.status(500).json({ error: "La correzione non è riuscita. Riprova con una foto più nitida." });
+    // 429 come per ogni tetto raggiunto, ma con il messaggio della foto al posto di quello generale.
+    if (err instanceof AiLimitError) res.status(429).json({ error: NOT_DELIVERED[err.limit] });
+    else res.status(500).json({ error: NOT_DELIVERED.other });
     return;
   }
 
