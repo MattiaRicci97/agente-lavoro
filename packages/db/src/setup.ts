@@ -317,6 +317,17 @@ async function main() {
   await client.connect();
 
   try {
+    // 0. Le tabelle piu' recenti. Le crea gia' `drizzle-kit push`; qui si
+    // ripetono, con gli stessi nomi, per chi lancia solo questo file.
+    await client.query(`CREATE TABLE IF NOT EXISTS public.ai_institution_usage (
+      id serial PRIMARY KEY,
+      institution_id integer NOT NULL
+        CONSTRAINT ai_institution_usage_institution_id_institutions_id_fk REFERENCES public.institutions(id) ON DELETE CASCADE,
+      month date NOT NULL,
+      cost_micros bigint NOT NULL DEFAULT 0,
+      CONSTRAINT ai_institution_usage_institution_month UNIQUE (institution_id, month)
+    )`);
+
     // 1. RLS di protezione su tutte le tabelle dello schema
     for (const table of APP_TABLES) {
       await client.query(`ALTER TABLE IF EXISTS public."${table}" ENABLE ROW LEVEL SECURITY`);

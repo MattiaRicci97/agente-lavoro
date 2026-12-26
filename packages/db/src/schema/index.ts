@@ -32,4 +32,5 @@ export * from "./materialTools";
 export * from "./invalsi";
 export * from "./materialViews";
 export * from "./aiUsage";
+export * from "./aiInstitutionUsage";
 export * from "./fileDeletions";

@@ -47,6 +47,9 @@ const NOT_DELIVERED = {
   month:
     "La foto non è stata consegnata al docente: l'assistente ha raggiunto il limite di spesa di questo mese ed è in pausa. " +
     "Riprova il mese prossimo, oppure consegna il compito direttamente al docente.",
+  institution:
+    "La foto non è stata consegnata al docente: l'assistente ha raggiunto il limite di questo mese per il tuo istituto ed è in pausa. " +
+    "Riprova il mese prossimo, oppure consegna il compito direttamente al docente.",
   outsider: "La foto non è stata consegnata: l'assistente si attiva quando entri in un corso.",
   other:
     "La correzione non è riuscita e la foto non è stata consegnata al docente. " +
