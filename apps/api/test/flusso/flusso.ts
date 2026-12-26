@@ -363,8 +363,16 @@ await step("Un docente non apre il materiale del collega", async () => {
   if (r.status !== 404) problem(`atteso 404, ricevuto ${r.status}`);
 });
 // Accessi e cancellazioni: con account a parte, cosi' il resto della prova non cambia.
+// Ogni codice vale una volta: a ogni prova due nuovi.
+const CODES = [`PROVA-UNO-${run}`, `PROVA-DUE-${run}`];
+process.env.TEACHER_ACTIVATION_CODES = CODES.join(",");
+/** Esegue qualcosa che il server deve rifiutare: quel rifiuto e' il risultato giusto. */
+const refusing = async (what: string, fn: () => Promise<void>) => {
+  const expected = problems.length;
+  await fn();
+  problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.includes(`${what} -> 403`)));
+};
 await step("Senza codice non si diventa docente, con il codice si'", async () => {
-  process.env.TEACHER_ACTIVATION_CODES = "PROVA-FLUSSO-2026";
   const u = await openAs({ ...student("nuovo-docente"), role: null, name: "Nuovo Docente" });
   await u.page.goto(`${base}/onboarding`);
   await u.page.getByRole("button", { name: /Sono un docente/ }).click();
@@ -374,9 +382,57 @@ await step("Senza codice non si diventa docente, con il codice si'", async () =>
   await u.page.getByText("Codice non valido").waitFor();
   // Il rifiuto del server qui e' il risultato giusto.
   problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.includes("/onboarding/role -> 403")));
-  await u.page.getByLabel("Codice del tuo istituto").fill("prova flusso 2026");
+  await u.page.getByLabel("Codice del tuo istituto").fill(CODES[0].toLowerCase().replaceAll("-", " "));
   await u.page.getByRole("button", { name: "Entra come docente" }).click();
   await u.page.waitForURL(`${base}/cattedra`);
+  // Con quel codice crea anche il suo istituto, senza riscriverlo.
+  await u.page.goto(`${base}/cattedra/classi`);
+  await u.page.getByLabel("Nome dell'istituto").fill(`Istituto nuovo ${run}`);
+  await u.page.getByLabel("Città").fill("Prova");
+  if (await u.page.getByLabel("Codice di Sillabo").count()) problem("chiede il codice prima che serva");
+  await u.page.getByRole("button", { name: "Crea istituto" }).click();
+  await u.page.getByText(`Istituto nuovo ${run}`).first().waitFor();
+  await u.close();
+});
+await step("Un codice già usato non vale per un'altra persona, e si legge cosa fare", async () => {
+  const u = await openAs({ ...student("codice-usato"), role: null }, true);
+  await u.page.goto(`${base}/onboarding`);
+  await u.page.getByRole("button", { name: /Sono un docente/ }).click();
+  await u.page.getByLabel("Codice del tuo istituto").fill(CODES[0]);
+  await refusing("/onboarding/role", async () => {
+    await u.page.getByRole("button", { name: "Entra come docente" }).click();
+    await u.page.getByText("Questo codice è già stato usato. Se il tuo istituto usa già Sillabo, chiedi un invito a un collega.").waitFor();
+  });
+  await u.page.screenshot({ path: path.join(OUT, "codice-usato-telefono.png"), fullPage: true });
+  await u.close();
+});
+await step("Chi non ha un codice da spendere lo scrive quando crea l'istituto", async () => {
+  const who: FakeUser = { ...student("senza-istituto"), role: "docente", name: "Docente Solo" };
+  await db.execute(sql`INSERT INTO teachers (auth_user_id, name, email) VALUES (${who.id}, ${who.name}, ${who.email})`);
+  const u = await openAs(who, true);
+  await u.page.goto(`${base}/cattedra/classi`);
+  const save = u.page.getByRole("button", { name: "Crea istituto" });
+  const code = u.page.getByLabel("Codice di Sillabo");
+  await save.click();
+  await u.page.getByText("Il nome dell'istituto è obbligatorio").waitFor();
+  await u.page.getByText("La città è obbligatoria").waitFor();
+  await u.page.getByLabel("Nome dell'istituto").fill(`Istituto solo ${run}`);
+  await u.page.getByLabel("Città").fill("Prova");
+  if (await code.count()) problem("chiede il codice prima che serva");
+  await refusing("/institutions", async () => {
+    await save.click();
+    await u.page.getByText("Per creare un istituto serve un codice di Sillabo.").waitFor();
+    await u.page.screenshot({ path: path.join(OUT, "istituto-serve-codice-telefono.png"), fullPage: true });
+    await code.fill(CODES[0]);
+    await save.click();
+    await u.page.getByText("Questo codice è già stato usato.").waitFor();
+    await u.page.screenshot({ path: path.join(OUT, "istituto-codice-usato-telefono.png"), fullPage: true });
+  });
+  const over: number = await u.page.evaluate("document.documentElement.scrollWidth - window.innerWidth");
+  if (over > 2) problem(`la pagina scorre di lato di ${over}px`);
+  await code.fill(CODES[1]);
+  await save.click();
+  await u.page.getByText(`Istituto solo ${run}`).first().waitFor();
   await u.close();
 });
 await step("Il docente toglie uno studente dal corso", async () => {
@@ -702,7 +758,10 @@ console.log(report);
 await browser.close();
 site.close();
 const list = (ids: number[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
-await db.execute(sql`DELETE FROM teachers WHERE auth_user_id = ${student("nuovo-docente").id}`);
+const signedUp = sql`(SELECT id FROM teachers WHERE auth_user_id IN (${student("nuovo-docente").id}, ${student("senza-istituto").id}))`;
+await db.execute(sql`DELETE FROM activation_code_uses WHERE used_by_teacher_id IN ${signedUp}`);
+await db.execute(sql`DELETE FROM institutions WHERE id IN (SELECT institution_id FROM institution_members WHERE teacher_id IN ${signedUp})`);
+await db.execute(sql`DELETE FROM teachers WHERE id IN ${signedUp}`);
 await db.execute(sql`DELETE FROM materials WHERE teacher_id IN (${list(teachers)})`);
 await db.execute(sql`DELETE FROM institutions WHERE id IN (${list(insts)})`);
 await db.execute(sql`DELETE FROM teachers WHERE id IN (${list(teachers)})`);

@@ -10,6 +10,8 @@ import {
   teachersTable,
   classesTable,
   classTeachersTable,
+  studentsTable,
+  classJoinRequestsTable,
 } from "@sillabo/db";
 import { requireAuth, requireTeacher, forgetCachedUser } from "../middlewares/auth";
 import { updateUserMetadata } from "../lib/supabase";
@@ -48,6 +50,18 @@ async function seatsCommitted(institutionId: number): Promise<number> {
     .from(invitesTable)
     .where(and(eq(invitesTable.institutionId, institutionId), eq(invitesTable.status, "pending")));
   return Number(members) + Number(pending);
+}
+
+/** Questa persona risulta studente: iscritta a un corso, o ha chiesto di entrarci. */
+async function isStudent(authUserId: string): Promise<boolean> {
+  const [enrolled] = await db.select({ id: studentsTable.id }).from(studentsTable).where(eq(studentsTable.authUserId, authUserId)).limit(1);
+  if (enrolled) return true;
+  const [asked] = await db
+    .select({ id: classJoinRequestsTable.id })
+    .from(classJoinRequestsTable)
+    .where(eq(classJoinRequestsTable.authUserId, authUserId))
+    .limit(1);
+  return !!asked;
 }
 
 /** L'amministratore invita un docente: genera un link da inoltrare. */
@@ -291,12 +305,14 @@ router.post("/invites/:token/accept", requireAuth, async (req, res): Promise<voi
     return;
   }
 
-  // Chi accetta diventa docente: l'invito e' rivolto al personale.
+  // Chi accetta diventa docente: l'invito e' rivolto al personale. Per chi non lo
+  // e' ancora conta cio' che risulta a Sillabo, non solo il ruolo nel profilo.
+  let [teacher] = await db.select().from(teachersTable).where(eq(teachersTable.authUserId, req.authUserId!));
+  if (req.authUser!.role === "studente" || (!teacher && (await isStudent(req.authUserId!)))) {
+    res.status(409).json({ error: "Questo account è registrato come studente: non può accettare un invito docente." });
+    return;
+  }
   if (req.authUser!.role !== "docente") {
-    if (req.authUser!.role === "studente") {
-      res.status(409).json({ error: "Questo account è registrato come studente: non può accettare un invito docente." });
-      return;
-    }
     try {
       await updateUserMetadata(req.accessToken!, { role: "docente" });
       forgetCachedUser(req.authUserId!);
@@ -308,10 +324,6 @@ router.post("/invites/:token/accept", requireAuth, async (req, res): Promise<voi
   }
 
   // Assicura la riga docente.
-  let [teacher] = await db
-    .select()
-    .from(teachersTable)
-    .where(eq(teachersTable.authUserId, req.authUserId!));
   if (!teacher) {
     [teacher] = await db
       .insert(teachersTable)

@@ -2,6 +2,7 @@ export * from "./institutions";
 export * from "./institutionMembers";
 export * from "./invites";
 export * from "./teachers";
+export * from "./activationCodeUses";
 export * from "./classes";
 export * from "./classTeachers";
 export * from "./students";

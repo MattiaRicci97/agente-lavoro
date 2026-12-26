@@ -41,6 +41,8 @@ export interface Harness {
   removedFiles: string[];
   /** Simula un deposito dei file che rifiuta la cancellazione. */
   storageFails(fails: boolean): void;
+  /** Simula un servizio di accesso che non salva le modifiche al profilo. */
+  profileFails(fails: boolean): void;
   /** I token che il finto Anthropic dichiara di aver consumato. */
   anthropicUsage(usage: { input_tokens: number; output_tokens: number }): void;
   stop(): Promise<void>;
@@ -54,6 +56,7 @@ export async function startHarness(): Promise<Harness> {
   const storedFiles = new Set<string>();
   const removedFiles: string[] = [];
   let storageFailing = false;
+  let profileFailing = false;
   let usage = { input_tokens: 1, output_tokens: 1 };
 
   const gotrue = http.createServer(async (req, res) => {
@@ -66,6 +69,11 @@ export async function startHarness(): Promise<Harness> {
         return;
       }
       if (req.method === "PUT") {
+        if (profileFailing) {
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end(JSON.stringify({ message: "servizio guasto" }));
+          return;
+        }
         // Aggiornamento del profilo: come Supabase, unisce i metadati.
         let body = "";
         for await (const chunk of req) body += chunk;
@@ -198,6 +206,9 @@ export async function startHarness(): Promise<Harness> {
     removedFiles,
     storageFails(fails) {
       storageFailing = fails;
+    },
+    profileFails(fails) {
+      profileFailing = fails;
     },
     anthropicUsage(next) {
       usage = next;

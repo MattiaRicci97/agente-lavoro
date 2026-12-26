@@ -29,6 +29,7 @@ import {
 import { requireTeacher } from "../middlewares/auth";
 import { teacherInstitutionIds, teacherCanAccessInstitution } from "../lib/objectives";
 import { scaleFor, averageGrade } from "../lib/gradeScale";
+import { ActivationRefused, spendCodeForInstitution } from "../lib/teacherActivation";
 
 const router: IRouter = Router();
 
@@ -48,13 +49,23 @@ router.post("/institutions", requireTeacher, async (req, res): Promise<void> => 
     return;
   }
 
-  const [institution] = await db.insert(institutionsTable).values(parsed.data).returning();
-
-  // Chi crea l'istituto ne diventa amministratore: gestisce licenza e utenti.
-  await db
-    .insert(institutionMembersTable)
-    .values({ institutionId: institution.id, teacherId: req.teacher!.id, role: "amministratore" })
-    .onConflictDoNothing();
+  const { activationCode, ...data } = parsed.data;
+  const teacherId = req.teacher!.id;
+  let institution;
+  try {
+    // Codice, istituto e amministratore insieme: se qualcosa va storto il codice resta buono.
+    institution = await db.transaction(async (tx) => {
+      await spendCodeForInstitution(tx, teacherId, activationCode);
+      const [created] = await tx.insert(institutionsTable).values(data).returning();
+      // Chi crea l'istituto ne diventa amministratore: gestisce licenza e utenti.
+      await tx.insert(institutionMembersTable).values({ institutionId: created.id, teacherId, role: "amministratore" });
+      return created;
+    });
+  } catch (err) {
+    if (!(err instanceof ActivationRefused)) throw err;
+    res.status(403).json({ error: err.message });
+    return;
+  }
 
   res.status(201).json(CreateInstitutionResponse.parse(institution));
 });

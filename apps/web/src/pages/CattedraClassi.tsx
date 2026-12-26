@@ -15,7 +15,7 @@ import {
 } from "@sillabo/api-client-react";
 import { useQueryClient, useQuery, useMutation } from "@tanstack/react-query";
 import { TeacherLayout } from "@/components/TeacherLayout";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -189,6 +189,7 @@ function FormLabelPlain({ children }: { children: React.ReactNode }) {
 const institutionSchema = z.object({
   name: z.string().min(1, "Il nome dell'istituto è obbligatorio"),
   city: z.string().min(1, "La città è obbligatoria"),
+  activationCode: z.string().max(200, "Il codice è troppo lungo"),
 });
 
 const classSchema = z.object({
@@ -203,18 +204,27 @@ function CreateInstitutionCard() {
 
   const form = useForm<z.infer<typeof institutionSchema>>({
     resolver: zodResolver(institutionSchema),
-    defaultValues: { name: "", city: "" },
+    defaultValues: { name: "", city: "", activationCode: "" },
   });
+  // Chi e' entrato con un codice crea l'istituto con quello; agli altri il server ne chiede uno.
+  const [askCode, setAskCode] = useState(false);
 
   function onSubmit(values: z.infer<typeof institutionSchema>) {
+    const activationCode = values.activationCode.trim() || undefined;
     createInstitution.mutate(
-      { data: values },
+      { data: { ...values, activationCode } },
       {
         onSuccess: () => {
           toast({ title: "Istituto creato", description: "Ora puoi creare le tue classi." });
           queryClient.invalidateQueries({ queryKey: getListInstitutionsQueryKey() });
         },
         onError: (err: any) => {
+          if (err?.status === 403 && err?.data?.error) {
+            setAskCode(true);
+            // Il campo compare con questa risposta: il messaggio resta li' accanto finche' non si scrive.
+            form.setError("activationCode", { message: err.data.error });
+            return;
+          }
           toast({
             title: "Errore",
             description: err?.data?.error ?? "Impossibile creare l'istituto. Riprova.",
@@ -265,6 +275,22 @@ function CreateInstitutionCard() {
                 </FormItem>
               )}
             />
+            {askCode && (
+              <FormField
+                control={form.control}
+                name="activationCode"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Codice di Sillabo</FormLabel>
+                    <FormControl>
+                      <Input autoComplete="off" autoFocus {...field} />
+                    </FormControl>
+                    <FormDescription>Lo consegna Sillabo a chi attiva un nuovo istituto. Vale una volta sola.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <Button type="submit" disabled={createInstitution.isPending}>
               {createInstitution.isPending ? (
                 <>

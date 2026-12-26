@@ -89,7 +89,7 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
     const become = (token: string, json: object) => h.api("/onboarding/role", { method: "POST", token, json: { role: "docente", ...json } });
 
     it("senza codice, o con un codice sbagliato, si resta senza ruolo", async () => {
-      process.env.TEACHER_ACTIVATION_CODES = "GIUSTO-CODICE-01";
+      process.env.TEACHER_ACTIVATION_CODES = `GIUSTO-${run}`;
       const u = user(null);
       expect((await become(u.token, {})).status).toBe(403);
       expect((await become(u.token, { activationCode: "SBAGLIATO-0001" })).status).toBe(403);
@@ -103,9 +103,9 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect((await become(u.token, {})).status).toBe(403);
     });
     it("con il codice dell'istituto si entra", async () => {
-      process.env.TEACHER_ACTIVATION_CODES = "GIUSTO-CODICE-01";
+      process.env.TEACHER_ACTIVATION_CODES = `GIUSTO-${run}`;
       const u = user(null);
-      expect((await become(u.token, { activationCode: "giusto codice 01" })).status).toBe(200);
+      expect((await become(u.token, { activationCode: `giusto ${run}` })).status).toBe(200);
       expect((await h.api("/institutions", { token: u.token })).status).toBe(200);
     });
     it("chi era gia' docente non deve fare nulla", async () => {

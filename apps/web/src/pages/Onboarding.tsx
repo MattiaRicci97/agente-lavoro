@@ -114,7 +114,7 @@ export default function Onboarding() {
                 onChange={(e) => setCode(e.target.value)}
               />
               <p className="text-sm text-muted-foreground">
-                Lo riceve chi attiva Sillabo per l'istituto. Se un collega lo usa già, chiedigli un invito: basta aprire il
+                Lo riceve chi attiva Sillabo per l'istituto e vale una volta sola. Se un collega lo usa già, chiedigli un invito: basta aprire il
                 link, senza codice.
               </p>
             </div>

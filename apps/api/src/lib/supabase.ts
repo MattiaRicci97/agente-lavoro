@@ -45,6 +45,8 @@ export async function updateUserMetadata(
       "content-type": "application/json",
     },
     body: JSON.stringify({ data }),
+    // Chi diventa docente aspetta qui con il codice impegnato: non all'infinito.
+    signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) {
     throw new LoggableError(`Aggiornamento metadati utente fallito (HTTP ${response.status})`);

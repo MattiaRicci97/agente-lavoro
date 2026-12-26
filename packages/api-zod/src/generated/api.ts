@@ -38,7 +38,8 @@ export const ListInstitutionsResponse = zod.array(ListInstitutionsResponseItem)
 
 export const CreateInstitutionBody = zod.object({
   "name": zod.string().min(1),
-  "city": zod.string().min(1)
+  "city": zod.string().min(1),
+  "activationCode": zod.string().max(200).optional()
 })
 
 export const CreateInstitutionResponse = zod.object({

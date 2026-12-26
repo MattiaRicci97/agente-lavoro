@@ -93,6 +93,8 @@ export interface InstitutionInput {
   name: string;
   /** @minLength 1 */
   city: string;
+  /** Un codice nuovo: serve a chi non ne ha gia' uno da spendere per l'istituto. */
+  activationCode?: string;
 }
 
 export interface SchoolClass {

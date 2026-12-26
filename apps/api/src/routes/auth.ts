@@ -22,9 +22,12 @@ import {
 import { requireAuth, requireTeacher, type AuthUser, forgetCachedUser } from "../middlewares/auth";
 import { updateUserMetadata } from "../lib/supabase";
 import { teacherClassIds } from "../lib/classAccess";
-import { isActivationCode } from "../lib/teacherActivation";
+import { ActivationRefused, INVALID_CODE, isActivationCode, useActivationCode } from "../lib/teacherActivation";
 
 const router: IRouter = Router();
+
+/** Supabase non ha salvato il ruolo: la persona puo' riprovare, con lo stesso codice. */
+class RoleNotSaved extends Error {}
 
 async function buildMe(user: AuthUser) {
   const authUserId = user.id;
@@ -126,12 +129,14 @@ router.post("/onboarding/role", requireAuth, async (req, res): Promise<void> => 
 
   // Docente lo diventa chi e' gia' registrato come tale o ha il codice del suo
   // istituto. Il ruolo nei metadati non basta: lo puo' cambiare l'utente.
-  if (parsed.data.role === "docente") {
-    const [known] = await db.select({ id: teachersTable.id }).from(teachersTable).where(eq(teachersTable.authUserId, authUserId));
+  let known = parsed.data.role !== "docente";
+  if (!known) {
+    const [teacher] = await db.select({ id: teachersTable.id }).from(teachersTable).where(eq(teachersTable.authUserId, authUserId));
+    known = !!teacher;
     if (!known && !isActivationCode(parsed.data.activationCode)) {
       res.status(403).json({
         error: parsed.data.activationCode
-          ? "Codice non valido. Controllalo, o chiedi all'amministratore del tuo istituto un invito."
+          ? INVALID_CODE
           : "Per registrarti come docente serve il codice del tuo istituto, oppure un invito dell'amministratore.",
       });
       return;
@@ -139,49 +144,56 @@ router.post("/onboarding/role", requireAuth, async (req, res): Promise<void> => 
   }
 
   // Salva il ruolo nei metadati dell'utente Supabase, agendo con il suo stesso token.
+  const saveRole = async () => {
+    try {
+      await updateUserMetadata(req.accessToken!, { role: parsed.data.role });
+      forgetCachedUser(authUserId);
+    } catch (err) {
+      req.log.error({ err }, "Failed to persist role in user metadata");
+      throw new RoleNotSaved();
+    }
+  };
+
   try {
-    await updateUserMetadata(req.accessToken!, { role: parsed.data.role });
-    forgetCachedUser(req.authUserId!);
+    if (known) await saveRole();
+    else {
+      // Docente, codice e ruolo insieme: se il ruolo non si salva, il codice non risulta usato.
+      await db.transaction(async (tx) => {
+        const { name, email } = req.authUser!;
+        // Per primo il docente: un doppio clic aspetta qui, e il secondo non cerca di usare un altro codice.
+        const [teacher] = await tx
+          .insert(teachersTable)
+          .values({ authUserId, name, email })
+          .onConflictDoNothing({ target: teachersTable.authUserId })
+          .returning();
+        if (teacher) {
+          await useActivationCode(tx, parsed.data.activationCode!, teacher.id);
+          const [{ count }] = await tx.select({ count: sql<number>`count(*)::int` }).from(teachersTable);
+          if (count === 1) {
+            req.log.info({ teacherId: teacher.id }, "First teacher registered, claiming unowned legacy classes");
+            const adopted = await tx
+              .update(classesTable)
+              .set({ teacherId: teacher.id, teacherName: name })
+              .where(isNull(classesTable.teacherId))
+              .returning({ id: classesTable.id });
+            if (adopted.length) {
+              await tx
+                .insert(classTeachersTable)
+                .values(adopted.map((c) => ({ classId: c.id, teacherId: teacher.id, role: "coordinatore" })))
+                .onConflictDoNothing();
+            }
+          }
+        }
+        await saveRole();
+      });
+    }
   } catch (err) {
-    req.log.error({ err }, "Failed to persist role in user metadata");
-    res.status(500).json({ error: "Impossibile salvare il ruolo. Riprova." });
+    if (err instanceof ActivationRefused) res.status(403).json({ error: err.message });
+    else if (err instanceof RoleNotSaved) res.status(500).json({ error: "Impossibile salvare il ruolo. Riprova." });
+    else throw err;
     return;
   }
   req.authUser = { ...req.authUser!, role: parsed.data.role };
-
-  if (parsed.data.role === "docente") {
-    const [existingTeacher] = await db
-      .select()
-      .from(teachersTable)
-      .where(eq(teachersTable.authUserId, authUserId));
-
-    if (!existingTeacher) {
-      const [{ count }] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(teachersTable);
-      const name = req.authUser!.name;
-      const email = req.authUser!.email;
-
-      const [teacher] = await db.insert(teachersTable).values({ authUserId, name, email }).returning();
-
-      if (count === 0) {
-        req.log.info({ teacherId: teacher.id }, "First teacher registered, claiming unowned legacy classes");
-        const adopted = await db
-          .update(classesTable)
-          .set({ teacherId: teacher.id, teacherName: name })
-          .where(isNull(classesTable.teacherId))
-          .returning({ id: classesTable.id });
-        if (adopted.length) {
-          await db
-            .insert(classTeachersTable)
-            .values(
-              adopted.map((c) => ({ classId: c.id, teacherId: teacher.id, role: "coordinatore" })),
-            )
-            .onConflictDoNothing();
-        }
-      }
-    }
-  }
 
   const me = await buildMe(req.authUser!);
   res.json(SetRoleResponse.parse(me));

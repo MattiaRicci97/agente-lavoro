@@ -327,6 +327,14 @@ async function main() {
       cost_micros bigint NOT NULL DEFAULT 0,
       CONSTRAINT ai_institution_usage_institution_month UNIQUE (institution_id, month)
     )`);
+    await client.query(`CREATE TABLE IF NOT EXISTS public.activation_code_uses (
+      id serial PRIMARY KEY,
+      code_hash text NOT NULL CONSTRAINT activation_code_uses_code_hash_unique UNIQUE,
+      used_by_teacher_id integer
+        CONSTRAINT activation_code_uses_used_by_teacher_id_teachers_id_fk REFERENCES public.teachers(id) ON DELETE SET NULL,
+      used_at timestamptz NOT NULL DEFAULT now(),
+      institution_created_at timestamptz
+    )`);
 
     // 1. RLS di protezione su tutte le tabelle dello schema
     for (const table of APP_TABLES) {
