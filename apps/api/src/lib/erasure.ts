@@ -128,6 +128,12 @@ export async function removeStudentFromClass(
 
 /** Lascia corsi e istituti in ordine, o si ferma se resterebbero senza nessuno. */
 async function detachTeacher(tx: Tx, teacherId: number, email: string): Promise<void> {
+  // Due colleghi che se ne vanno insieme passano uno alla volta: il secondo conta
+  // chi e' rimasto davvero. Sempre in ordine di id, cosi' non si aspettano a vicenda.
+  await tx.execute(sql`SELECT id FROM institutions WHERE id IN (
+      SELECT institution_id FROM institution_members WHERE teacher_id = ${teacherId}
+      UNION SELECT c.institution_id FROM classes c JOIN class_teachers ct ON ct.class_id = c.id WHERE ct.teacher_id = ${teacherId})
+    ORDER BY id FOR UPDATE`);
   const mine = await tx
     .select({ classId: classTeachersTable.classId, role: classTeachersTable.role, name: classesTable.name })
     .from(classTeachersTable)

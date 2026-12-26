@@ -307,6 +307,21 @@ describe.skipIf(!DB_URL)("Accessi, spesa e cancellazioni", () => {
       expect((await rows(sql`SELECT 1 FROM class_teachers WHERE class_id = ${c.cls} AND teacher_id = ${heir.tid} AND role = 'coordinatore'`)).length).toBe(1);
       expect((await h.api("/classes", { token: t.token })).status).toBe(403);
     });
+
+    it("due amministratori che se ne vanno insieme: uno resta", async () => {
+      for (let round = 0; round < 15; round++) {
+        // Due istituti in comune, con le iscrizioni in ordine opposto: nessuno stallo.
+        const [x, y] = [await institution(), await institution()];
+        const [p, q] = [await teacher(), await teacher()];
+        for (const [inst, t] of [[x, p], [y, p], [y, q], [x, q]] as const) await member(inst, t.tid, "amministratore");
+        await member(x, (await teacher()).tid, "docente");
+        const answers = await Promise.all([remove(p.token), remove(q.token)]);
+        expect(answers.map((r) => r.status).sort(), `giro ${round}`).toEqual([204, 409]);
+        expect(await error(answers.find((r) => r.status === 409)!)).toContain("unico amministratore");
+        const admins = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM institution_members WHERE institution_id IN (${x}, ${y}) AND role = 'amministratore'`);
+        expect(admins[0].n).toBe(2);
+      }
+    });
   });
 
   describe("Le righe piu' vecchie, che ricordano solo il nome", () => {
