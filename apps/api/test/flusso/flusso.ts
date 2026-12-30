@@ -37,8 +37,19 @@ const { db } = await import("@sillabo/db");
 const id = async (q: ReturnType<typeof sql>) => ((await db.execute(q)).rows[0] as { id: number }).id;
 const run = `${Date.now()}`;
 
+const TEST_TITLE = "Funzioni, grafici e problemi: allenamento per la classe seconda";
+const GUIDE_ASKS = "Che cosa accade al segno se moltiplichi per -1?";
 // Il "modello" da' per buone le risposte del quiz, fa sempre la stessa domanda e propone sempre lo stesso voto.
-h.anthropicReplies(() => JSON.stringify({ correct: true, feedback: "Risposta corretta.", reply: "Che cosa accade alla domanda se il prezzo sale?", finished: false, grade: 7, diagnosis: [] }));
+h.anthropicReplies((r) => {
+  const asked = String(r.system ?? "");
+  if (asked.includes("INVALSI")) {
+    const items = Array.from({ length: 5 }, (_, i) => ({ question: `Quanto fa ${i + 2} + ${i + 2}?`, options: [2 * i + 4, 2 * i + 5, 2 * i + 6, 2 * i + 7].map(String), correctIndex: 0, explanation: "Si somma.", area: "Numeri" }));
+    return JSON.stringify({ title: TEST_TITLE, passage: null, items });
+  }
+  if (asked.includes("riassumi che cosa e' emerso")) return JSON.stringify({ signals: [], stuckPoints: [] });
+  if (asked.includes("attivita' guidata assegnata dal docente")) return GUIDE_ASKS;
+  return JSON.stringify({ correct: true, feedback: "Risposta corretta.", reply: "Che cosa accade alla domanda se il prezzo sale?", finished: false, grade: 7, diagnosis: [] });
+});
 
 // --- sito statico + inoltro delle chiamate all'API
 /** I link di recupero portano un token vero e proprio (JWT): l'API di prova riconosce quello breve. */
@@ -142,6 +153,12 @@ async function course(kind: string, name: string, institution?: number) {
   await db.execute(sql`INSERT INTO questions (material_id, question, answer, topic, difficulty) VALUES (${material}, 'Che cosa accade alla domanda se il prezzo sale?', 'Cala', 'Domanda', 'medio')`);
   return { user, token, teacher, inst, cls, material, name };
 }
+const addItems = async (test: number) => {
+  for (let n = 1; n <= 5; n++) {
+    await db.execute(sql`INSERT INTO invalsi_items (test_id, ord, question, options, correct_index, explanation, area)
+      VALUES (${test}, ${n}, ${`Quanto fa ${n} + ${n}?`}, ${JSON.stringify([2 * n, 2 * n + 1, 2 * n + 2, 2 * n + 3].map(String))}::jsonb, 0, 'Si somma.', 'Numeri')`);
+  }
+};
 const teachers: number[] = [];
 const insts: number[] = [];
 
@@ -367,10 +384,10 @@ await step("Un docente non apre il materiale del collega", async () => {
 const CODES = [`PROVA-UNO-${run}`, `PROVA-DUE-${run}`];
 process.env.TEACHER_ACTIVATION_CODES = CODES.join(",");
 /** Esegue qualcosa che il server deve rifiutare: quel rifiuto e' il risultato giusto. */
-const refusing = async (what: string, fn: () => Promise<void>) => {
+const refusing = async (what: string, fn: () => Promise<void>, status = 403) => {
   const expected = problems.length;
   await fn();
-  problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.includes(`${what} -> 403`)));
+  problems.splice(expected, problems.length, ...problems.slice(expected).filter((p) => !p.includes(`${what} -> ${status}`)));
 };
 await step("Senza codice non si diventa docente, con il codice si'", async () => {
   const u = await openAs({ ...student("nuovo-docente"), role: null, name: "Nuovo Docente" });
@@ -542,7 +559,12 @@ await step("A tetto raggiunto l'interrogazione dice perché", async () => {
     await u.page.waitForTimeout(500);
     await u.page.screenshot({ path: path.join(OUT, "tetto-interrogazione-telefono.png") });
     if ((await u.page.locator("textarea").inputValue()) !== "La domanda cala.") problem("la risposta scritta e' andata persa");
+    if (await u.page.locator("p", { hasText: "La domanda cala." }).count()) problem("la risposta non inviata resta nella conversazione");
   });
+  await u.page.locator("textarea").press("Enter");
+  await u.page.getByText("Che cosa accade alla domanda se il prezzo sale?").nth(1).waitFor();
+  const times = await u.page.locator("p", { hasText: "La domanda cala." }).count();
+  if (times !== 1) problem(`reinviata, la risposta compare ${times} volte`);
   await db.execute(sql`DELETE FROM students WHERE auth_user_id = ${who.id}`);
   await u.close();
 });
@@ -691,6 +713,180 @@ await step("L'informativa si legge senza accedere", async () => {
   if (outside.length) problem(`richieste a terzi: ${outside.join(", ")}`);
   await ctx.close();
 });
+// Allenamento e attivita' guidata, in una classe di scuola con tre studenti.
+const geo = await course("scuola", "Geometria");
+teachers.push(geo.teacher);
+insts.push(geo.inst);
+const [lia, ugo, zoe] = ["lia", "ugo", "zoe"].map((tag): FakeUser => ({ ...student(tag), name: `${tag} Prova` }));
+for (const s of [lia, ugo, zoe]) await db.execute(sql`INSERT INTO students (class_id, auth_user_id, name) VALUES (${geo.cls.id}, ${s.id}, ${s.name})`);
+const tg = await openAs(geo.user);
+/** Cambia persona sullo stesso dispositivo, senza passare dall'uscita. */
+const becomes = async (page: any, user: FakeUser) => {
+  const session = { access_token: h.tokenFor(user), refresh_token: "r", token_type: "bearer", expires_in: 360000, expires_at: Math.floor(Date.now() / 1000) + 360000, user: authUserOf(user) };
+  await page.evaluate(`localStorage.setItem("sb-fake-auth-token", ${JSON.stringify(JSON.stringify(session))})`);
+};
+const chosen = (page: any): Promise<number> => page.locator("[role=radio][aria-checked=true]").count();
+const DRAFTS = `Object.keys(localStorage).filter((k) => k.startsWith("sillabo_prova")).length`;
+const newTest = async () => {
+  const test = await id(sql`INSERT INTO invalsi_tests (class_id, teacher_id, subject, grade_level, title, minutes, status, published_at)
+    VALUES (${geo.cls.id}, ${geo.teacher}, 'Matematica', '2° anno', 'Seconda prova', 10, 'pubblicata', now()) RETURNING id`);
+  await addItems(test);
+  return test;
+};
+await step("Il docente pubblica un allenamento, lo studente esce, rientra, ritrova le risposte e consegna, senza che nasca un voto", async () => {
+  await tg.page.goto(`${base}/cattedra/invalsi`);
+  await tg.page.getByRole("button", { name: "Proponi la prova" }).click();
+  await tg.page.getByRole("button", { name: "Pubblica" }).click();
+  await tg.page.getByText(/su 3 l'hanno svolta/).waitFor();
+  const test = await id(sql`SELECT id FROM invalsi_tests WHERE class_id = ${geo.cls.id}`);
+  const u = await openAs(lia, true);
+  const link = u.page.locator(`a[href="/studio/prova/${test}"]`).first();
+  await u.page.goto(`${base}/studio`);
+  // Il titolo si legge per intero, anche sul telefono.
+  const title = link.getByText(TEST_TITLE);
+  await title.waitFor();
+  if (await title.evaluate((e: any) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) problem("il titolo in Cosa devo fare e' tagliato");
+  await u.page.screenshot({ path: path.join(OUT, "cosa-devo-fare-telefono.png") });
+  await link.click();
+  await u.page.getByText(/le risposte restano su questo dispositivo/).waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "prova-inizio-telefono.png"), fullPage: true });
+  await u.page.getByRole("button", { name: "Comincia" }).click();
+  await u.page.getByRole("radio").nth(0).click();
+  await u.page.getByRole("radio").nth(5).click();
+  await u.page.getByText(/^0:0[2-9] \/ /).waitFor();
+  const found = async (what: string) => {
+    await u.page.getByText("2 di 5 risposte").waitFor();
+    if ((await chosen(u.page)) !== 2) problem(`${what}: risposte segnate ${await chosen(u.page)}, attese 2`);
+    if (await u.page.getByText(/^0:0[01] \/ /).count()) problem(`${what}: il tempo riparte da zero`);
+  };
+  await u.page.getByRole("link", { name: "Torna alla home" }).click();
+  await link.click();
+  await found("rientrando");
+  await u.page.waitForTimeout(300);
+  await u.page.screenshot({ path: path.join(OUT, "prova-rientro-telefono.png") });
+  await u.page.reload();
+  await found("ricaricando");
+  // Un'altra persona sullo stesso dispositivo comincia da zero, e la prima ritrova il suo.
+  await becomes(u.page, ugo);
+  await u.page.reload();
+  await u.page.getByRole("button", { name: "Comincia" }).click();
+  await u.page.getByText("0 di 5 risposte").waitFor();
+  if (await chosen(u.page)) problem("un altro account vede le risposte");
+  await becomes(u.page, lia);
+  await u.page.reload();
+  await found("dopo un altro account");
+  // Dati salvati rovinati: si tiene cio' che corrisponde ai quesiti.
+  await u.page.goto(`${base}/privacy`);
+  await u.page.evaluate(`for (const k of Object.keys(localStorage).filter((k) => k.startsWith("sillabo_prova:${lia.id}"))) {
+    const d = JSON.parse(localStorage.getItem(k)); const [one] = Object.keys(d.answers);
+    localStorage.setItem(k, JSON.stringify({ seconds: "ieri", answers: { ...d.answers, [one]: 9, 999999999: 1 } }));
+  }`);
+  await u.page.goto(`${base}/studio/prova/${test}`);
+  await u.page.getByText("1 di 5 risposte").waitFor();
+  await u.page.evaluate(`for (const k of Object.keys(localStorage).filter((k) => k.startsWith("sillabo_prova"))) localStorage.setItem(k, "{rotto")`);
+  await u.page.goto(`${base}/privacy`);
+  await u.page.evaluate(`for (const k of Object.keys(localStorage).filter((k) => k.startsWith("sillabo_prova"))) localStorage.setItem(k, "{rotto")`);
+  await u.page.goto(`${base}/studio/prova/${test}`);
+  await u.page.getByRole("button", { name: "Comincia" }).click();
+  await u.page.getByRole("radio").nth(0).click();
+  await u.page.getByRole("button", { name: "Consegna" }).click();
+  await u.page.getByText("risposte corrette. È un allenamento").waitFor();
+  const mine: number = await u.page.evaluate(`Object.keys(localStorage).filter((k) => k.startsWith("sillabo_prova:${lia.id}")).length`);
+  if (mine) problem("dopo la consegna le risposte restano sul dispositivo");
+  const reg = (await (await h.api(`/classes/${geo.cls.id}/registro`, { token: geo.token })).json()) as { students: Array<{ gradesCount: number }> };
+  if (reg.students.length !== 3 || reg.students.some((s) => s.gradesCount !== 0)) problem(`nel registro e' nato un voto: ${JSON.stringify(reg.students)}`);
+  await tg.page.reload();
+  await tg.page.getByText(/1 su 3 l'ha svolta/).waitFor();
+  await u.close();
+});
+await step("Uscendo dall'account le risposte non consegnate spariscono dal dispositivo", async () => {
+  const test = await newTest();
+  const u = await openAs(ugo, true);
+  await u.page.goto(`${base}/studio/prova/${test}`);
+  await u.page.getByRole("button", { name: "Comincia" }).click();
+  await u.page.getByRole("radio").first().click();
+  await u.page.getByText("1 di 5 risposte").waitFor();
+  if (!(await u.page.evaluate(DRAFTS))) problem("le risposte non sono salvate");
+  await u.page.getByTitle("Esci").click();
+  await u.page.getByRole("link", { name: "Crea un account" }).first().waitFor();
+  if (await u.page.evaluate(DRAFTS)) problem("dopo l'uscita le risposte restano sul dispositivo");
+  await u.close();
+});
+await step("Senza memoria sul dispositivo la prova si svolge lo stesso, e lo dice", async () => {
+  const test = await newTest();
+  const u = await openAs(ugo, true);
+  await u.page.addInitScript(`{ const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.startsWith("sillabo_prova")) throw new Error("piena"); return set.call(this, k, v); }; }`);
+  await u.page.goto(`${base}/studio/prova/${test}`);
+  await u.page.getByText(/se esci prima di consegnare le risposte si perdono/).waitFor();
+  await u.page.getByRole("button", { name: "Comincia" }).click();
+  await u.page.getByRole("radio").first().click();
+  await u.page.getByRole("button", { name: "Consegna" }).click();
+  await u.page.getByText("risposte corrette. È un allenamento").waitFor();
+  await u.close();
+});
+await step("Se il docente ritira la prova mentre la si svolge, alla consegna si legge", async () => {
+  const test = await newTest();
+  const u = await openAs(zoe, true);
+  await u.page.goto(`${base}/studio/prova/${test}`);
+  await u.page.getByRole("button", { name: "Comincia" }).click();
+  await u.page.getByRole("radio").first().click();
+  await h.api(`/invalsi-tests/${test}`, { method: "DELETE", token: geo.token });
+  await refusing(`/invalsi-tests/${test}/submit`, async () => {
+    await u.page.getByRole("button", { name: "Consegna" }).click();
+    await u.page.getByText("Il docente ha ritirato questa prova").waitFor();
+  }, 404);
+  await u.page.screenshot({ path: path.join(OUT, "prova-ritirata-telefono.png") });
+  if (await u.page.evaluate(DRAFTS)) problem("le risposte di una prova ritirata restano sul dispositivo");
+  await u.page.getByRole("link", { name: "Torna alla home" }).click();
+  await u.page.getByText("Cosa devo fare").waitFor();
+  if (await u.page.locator(`a[href="/studio/prova/${test}"]`).count()) problem("la prova ritirata e' ancora tra le cose da fare");
+  await u.close();
+});
+await step("Il docente assegna un'attività guidata, lo studente la completa; se l'assistente si ferma il testo resta nella casella", async () => {
+  await tg.page.goto(`${base}/cattedra/attivita`);
+  await tg.page.getByRole("button", { name: "Nuova attività guidata" }).click();
+  await tg.page.getByLabel("Titolo").fill("Il verso nelle disequazioni");
+  await tg.page.getByLabel("Consegna").fill("Ripassa quando si inverte il verso, poi risolvi due disequazioni.");
+  await tg.page.getByRole("checkbox").first().click();
+  await tg.page.getByRole("button", { name: "Assegna alla classe" }).click();
+  await tg.page.getByText("Attività assegnata").first().waitFor();
+  const activity = await id(sql`SELECT id FROM guided_activities WHERE class_id = ${geo.cls.id}`);
+  const u = await openAs(lia, true);
+  await u.page.goto(`${base}/studio/corso`);
+  await u.page.locator(`a[href="/studio/attivita/${activity}"]`).first().click();
+  const start = u.page.getByRole("button", { name: "Cominciamo" });
+  const box = u.page.getByPlaceholder("Scrivi qui…");
+  const finish = u.page.getByRole("button", { name: "Ho finito" });
+  const inChat = (text: string): Promise<number> => u.page.locator("div.justify-end", { hasText: text }).count();
+  await start.waitFor();
+  await u.page.getByText(/la conversazione non si conserva/).waitFor();
+  await u.page.screenshot({ path: path.join(OUT, "attivita-inizio-telefono.png"), fullPage: true });
+  await atLimit(async () => {
+    await start.click();
+    await u.page.getByText(LIMIT).first().waitFor();
+    await start.waitFor();
+    if (await inChat("Sono pronto")) problem("l'avvio rifiutato resta nella chat");
+    await box.fill("Il verso si inverte.");
+    await u.page.getByTitle("Invia").click();
+    await u.page.waitForTimeout(700);
+    if ((await box.inputValue()) !== "Il verso si inverte.") problem("il testo non torna nella casella");
+    if (await inChat("Il verso si inverte.")) problem("il testo rifiutato resta nella chat come inviato");
+    if (await finish.count()) problem("si puo' finire senza una risposta");
+    await u.page.screenshot({ path: path.join(OUT, "attivita-ferma-telefono.png") });
+  });
+  await u.page.getByTitle("Invia").click();
+  await u.page.getByText(GUIDE_ASKS).waitFor();
+  if ((await inChat("Il verso si inverte.")) !== 1) problem("il testo reinviato non compare una volta sola");
+  if (await finish.count()) problem("si puo' finire dopo una sola risposta");
+  await box.fill("Quando divido per un numero negativo.");
+  await u.page.getByTitle("Invia").click();
+  await finish.click();
+  await u.page.getByText("Attività completata").waitFor();
+  await tg.page.reload();
+  await tg.page.getByText(/1 su 3 l'ha completata/).waitFor();
+  await u.close();
+});
+await tg.close();
 await Promise.all([a.close(), te.close(), td.close(), ts.close()]);
 
 // --- 2. ogni pagina, per ogni tipo d'istituto
@@ -712,7 +908,15 @@ for (const kind of QUICK ? ["universita"] : ["universita", "scuola", "business_s
   }
   const studentId = await id(sql`SELECT id FROM students WHERE class_id = ${c.cls.id}`);
   const lesson = await id(sql`SELECT id FROM module_lessons ORDER BY ord LIMIT 1`);
+  const test = await id(sql`INSERT INTO invalsi_tests (class_id, teacher_id, subject, grade_level, title, status, published_at)
+    VALUES (${c.cls.id}, ${c.teacher}, 'Matematica', '2° anno', 'Allenamento di prova', 'pubblicata', now()) RETURNING id`);
+  await addItems(test);
+  const activity = await id(sql`INSERT INTO guided_activities (class_id, teacher_id, subject, title, brief)
+    VALUES (${c.cls.id}, ${c.teacher}, ${c.name}, 'Attività di prova', 'Rileggi la dispensa e spiegala.') RETURNING id`);
+  await db.execute(sql`INSERT INTO guided_activity_materials (activity_id, material_id) VALUES (${activity}, ${c.material})`);
   const params: Record<string, number> = {
+    "/studio/prova/": test,
+    "/studio/attivita/": activity,
     "/cattedra/material/": c.material,
     "/studio/material/": c.material,
     "/cattedra/registro/studente/": studentId,
