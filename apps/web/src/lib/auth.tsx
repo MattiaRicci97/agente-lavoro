@@ -6,6 +6,7 @@ import { publicOrigin } from "./native";
 import { unregisterDevice } from "./devices";
 import { authErrorMessage } from "./authErrors";
 import { isRecoverySession } from "./passwordRecovery";
+import { forgetAllDrafts } from "./provaDraft";
 
 export interface AuthUser {
   id: string;
@@ -73,7 +74,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoaded(true);
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // Arriva anche nelle altre schede aperte, e se l'accesso e' stato chiuso da un altro dispositivo.
+      if (event === "SIGNED_OUT") forgetAllDrafts();
       setSession(newSession);
       setIsLoaded(true);
     });
@@ -110,6 +113,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Prima di perdere la sessione: altrimenti l'API non saprebbe chi sgancia il telefono.
         await unregisterDevice();
         await supabase.auth.signOut();
+        // Anche se il servizio di accesso non ha risposto: chi esce non lascia le sue risposte sul dispositivo.
+        forgetAllDrafts();
         if (options?.redirectUrl) {
           window.location.assign(options.redirectUrl);
         }

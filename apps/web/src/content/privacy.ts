@@ -6,7 +6,7 @@
  * completa un legale. Finche' DRAFT e' vero la pagina lo dice in cima.
  */
 export const DRAFT = true;
-export const PRIVACY_UPDATED = "26 dicembre 2026";
+export const PRIVACY_UPDATED = "30 dicembre 2026";
 
 export interface PrivacySection {
   title: string;
@@ -100,7 +100,8 @@ export const PRIVACY: PrivacySection[] = [
   {
     title: "Cookie",
     body: [
-      "Non usiamo cookie di profilazione né strumenti di statistica. Sul tuo dispositivo salviamo solo ciò che serve a farti restare collegato e a ricordare un invito in corso.",
+      "Non usiamo cookie di profilazione né strumenti di statistica. Sul tuo dispositivo salviamo solo ciò che serve a farti restare collegato, a ricordare un invito in corso e a non perdere un allenamento lasciato a metà.",
+      "Per un allenamento INVALSI non ancora consegnato teniamo sul dispositivo le risposte segnate e il tempo passato sulla prova. Restano lì, non le riceviamo finché non consegni, e un altro account sullo stesso dispositivo non le vede in Sillabo. Si cancellano quando consegni, quando esci dall'account o quando lo cancelli da quel dispositivo.",
     ],
   },
 ];
