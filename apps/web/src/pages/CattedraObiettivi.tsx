@@ -176,7 +176,7 @@ function ObjectiveRow({
             disabled={saving}
             onClick={() => onSave(objective.id, { reviewed: true })}
           >
-            Va bene cosi'
+            Va bene così
           </Button>
         </div>
       )}
@@ -229,7 +229,7 @@ function NewObjectiveForm({
           <Textarea id="obj-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={2000} placeholder="Cosa deve saper fare lo studente" />
         </div>
         <div className="space-y-1.5">
-          <Label>Richiede (propedeuticita')</Label>
+          <Label>Richiede (propedeuticità)</Label>
           <div className="flex flex-wrap gap-1.5">
             {existing.map((o) => {
               const on = requires.includes(o.code);

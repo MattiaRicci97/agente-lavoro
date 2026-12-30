@@ -232,7 +232,7 @@ router.post("/materials/:id/quiz-attempts", requireAuth, async (req, res): Promi
           topic: "",
           answerText: answer.answerText,
           correct: false,
-          feedback: "Questa domanda non e' piu' disponibile.",
+          feedback: "Questa domanda non è più disponibile.",
         };
       }
 

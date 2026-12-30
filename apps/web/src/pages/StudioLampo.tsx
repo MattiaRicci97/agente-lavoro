@@ -139,7 +139,7 @@ export default function StudioLampo() {
           <p className="text-muted-foreground mb-4">
             {recovery?.nextDueDate
               ? `Il prossimo richiamo del tuo docente arriva il ${new Date(`${recovery.nextDueDate}T00:00:00`).toLocaleDateString("it-IT", { day: "numeric", month: "long" })}.`
-              : "Il tuo piano di ripasso e' vuoto: svolgi un quiz per alimentarlo."}
+              : "Il tuo piano di ripasso è vuoto: svolgi un quiz per alimentarlo."}
           </p>
           <Button asChild variant="outline">
             <Link href="/studio/ripasso">Vai al piano di ripasso</Link>
@@ -158,7 +158,7 @@ export default function StudioLampo() {
               <PartyPopper className="mx-auto h-12 w-12 text-secondary" />
               <h2 className="text-2xl font-bold text-secondary">Ripasso lampo completato!</h2>
               <p className="text-muted-foreground">
-                {knownCount} su {cards.length} argomenti gia' consolidati. {knownCount < cards.length ? "Gli altri restano nel piano: ci torneremo." : "Grande!"}
+                {knownCount} su {cards.length} argomenti già consolidati. {knownCount < cards.length ? "Gli altri restano nel piano: ci torneremo." : "Grande!"}
               </p>
               <div className="flex justify-center gap-3 pt-2">
                 <Button asChild variant="outline">
@@ -232,7 +232,7 @@ export default function StudioLampo() {
         </Card>
 
         <p className="text-xs text-muted-foreground text-center">
-          Prima prova a rispondere a voce alta o a mente: e' il richiamo attivo che fissa il ricordo.
+          Prima prova a rispondere a voce alta o a mente: è il richiamo attivo che fissa il ricordo.
         </p>
       </div>
     </StudentLayout>

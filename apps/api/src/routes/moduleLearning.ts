@@ -102,7 +102,7 @@ router.get("/module-lessons/:id", requireAuth, async (req: Request, res: Respons
 
   const active = await isModuleActiveForUser(req, lesson.moduleKey);
   if (!active) {
-    res.status(403).json({ error: "Questo modulo non e' attivo per il tuo istituto" });
+    res.status(403).json({ error: "Questo modulo non è attivo per il tuo istituto" });
     return;
   }
 

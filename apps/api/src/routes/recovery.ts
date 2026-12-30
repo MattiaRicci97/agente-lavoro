@@ -90,7 +90,7 @@ router.post("/recovery-sets/:id/generate", requireTeacher, async (req, res): Pro
     return;
   }
   if (set.status !== "bozza") {
-    res.status(409).json({ error: "Questo recupero e' gia' stato approvato" });
+    res.status(409).json({ error: "Questo recupero è già stato approvato" });
     return;
   }
   const detail = await recoverySetDetail(set);
@@ -131,7 +131,7 @@ router.post("/recovery-sets/:id/generate", requireTeacher, async (req, res): Pro
     res.json(await recoverySetDetail(set));
   } catch (err) {
     req.log.error({ err }, "Generazione domande di recupero fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare le domande. Riprova, o scrivile tu." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare le domande. Riprova, o scrivile tu." });
   }
 });
 
@@ -151,7 +151,7 @@ router.post("/recovery-sets/:id/questions", requireTeacher, async (req, res): Pr
     return;
   }
   if (set.status !== "bozza") {
-    res.status(409).json({ error: "Questo recupero e' gia' stato approvato" });
+    res.status(409).json({ error: "Questo recupero è già stato approvato" });
     return;
   }
   const parsed = QuestionBody.safeParse(req.body);
@@ -189,7 +189,7 @@ router.patch("/recovery-questions/:id", requireTeacher, async (req, res): Promis
     return;
   }
   if (found.set.status !== "bozza") {
-    res.status(409).json({ error: "Questo recupero e' gia' stato approvato" });
+    res.status(409).json({ error: "Questo recupero è già stato approvato" });
     return;
   }
   const parsed = QuestionBody.omit({ objectiveId: true }).safeParse(req.body);
@@ -216,7 +216,7 @@ router.delete("/recovery-questions/:id", requireTeacher, async (req, res): Promi
     return;
   }
   if (found.set.status !== "bozza") {
-    res.status(409).json({ error: "Questo recupero e' gia' stato approvato" });
+    res.status(409).json({ error: "Questo recupero è già stato approvato" });
     return;
   }
   await db.delete(recoveryQuestionsTable).where(eq(recoveryQuestionsTable.id, id!));
@@ -295,7 +295,7 @@ router.post("/recovery-sets/:id/followup-draft", requireTeacher, async (req, res
     res.json({ draft: prompt });
   } catch (err) {
     req.log.error({ err }, "Bozza verifica di riscontro fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare la verifica. Riprova, o scrivila tu." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare la verifica. Riprova, o scrivila tu." });
   }
 });
 
@@ -322,12 +322,12 @@ router.post("/recovery-sets/:id/followup", requireTeacher, async (req, res): Pro
     return;
   }
   if (set.status !== "approvato" || set.followupExamId !== null) {
-    res.status(409).json({ error: "La verifica di riscontro e' gia' stata assegnata, o il recupero non e' approvato" });
+    res.status(409).json({ error: "La verifica di riscontro è già stata assegnata, o il recupero non è approvato" });
     return;
   }
   const [original] = set.examId !== null ? await db.select().from(writtenExamsTable).where(eq(writtenExamsTable.id, set.examId)) : [];
   if (!original) {
-    res.status(409).json({ error: "Il compito da cui nasce questo recupero non esiste piu'" });
+    res.status(409).json({ error: "Il compito da cui nasce questo recupero non esiste più" });
     return;
   }
   const [exam] = await db
@@ -354,7 +354,7 @@ router.post("/recovery-sets/:id/followup", requireTeacher, async (req, res): Pro
         studentId,
         kind: "riscontro",
         title: "Una breve verifica di riscontro",
-        body: "Il tuo docente ha assegnato una verifica breve sugli argomenti del ripasso mirato: serve a vedere cosa si e' consolidato.",
+        body: "Il tuo docente ha assegnato una verifica breve sugli argomenti del ripasso mirato: serve a vedere cosa si è consolidato.",
         link: `/studio/material/${original.materialId}/scritto`,
       })),
     );
@@ -376,7 +376,7 @@ router.delete("/recovery-sets/:id", requireTeacher, async (req, res): Promise<vo
     return;
   }
   if (set.status !== "bozza") {
-    res.status(409).json({ error: "Un recupero gia' distribuito non si elimina" });
+    res.status(409).json({ error: "Un recupero già distribuito non si elimina" });
     return;
   }
   await db.delete(recoverySetsTable).where(eq(recoverySetsTable.id, set.id));

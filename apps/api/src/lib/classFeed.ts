@@ -41,7 +41,7 @@ export async function announceToClasses(input: {
       })),
     );
     await pushToClasses(input.classIds, {
-      title: "Novita' dal tuo docente",
+      title: "Novità dal tuo docente",
       body: input.title.slice(0, 120),
       link: "/studio/bacheca",
     });

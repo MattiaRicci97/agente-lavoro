@@ -56,7 +56,7 @@ router.post("/materials/:id/tutor", requireAuth, async (req, res): Promise<void>
     res.json({ answer });
   } catch (err) {
     req.log.error({ err }, "Study tutor failed");
-    res.status(500).json({ error: "Il tutor non e' riuscito a rispondere. Riprova." });
+    res.status(500).json({ error: "Il tutor non è riuscito a rispondere. Riprova." });
   }
 });
 

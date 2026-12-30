@@ -69,7 +69,7 @@ function ObjectivePanel({ classId, o, names }: { classId: number; o: MapObjectiv
       }),
     onSuccess: () => {
       void invalidate();
-      toast({ title: "Attivita' salvata" });
+      toast({ title: "Attività salvata" });
     },
     onError,
   });
@@ -125,7 +125,7 @@ function ObjectivePanel({ classId, o, names }: { classId: number; o: MapObjectiv
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Hanno la stessa lacuna su questo obiettivo. E' una proposta: il gruppo lo componi tu.
+              Hanno la stessa lacuna su questo obiettivo. È una proposta: il gruppo lo componi tu.
             </p>
           </div>
         ) : (
@@ -135,7 +135,7 @@ function ObjectivePanel({ classId, o, names }: { classId: number; o: MapObjectiv
         {o.groupStudentIds.length > 0 && (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label className="text-sm">Attivita' in classe (circa 10 minuti)</Label>
+              <Label className="text-sm">Attività in classe (circa 10 minuti)</Label>
               <Button size="sm" variant="outline" onClick={() => draft.mutate()} disabled={draft.isPending}>
                 {draft.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}
                 {o.activity?.aiDraft ? "Chiedi un'altra bozza" : "Chiedi una bozza all'assistente"}
@@ -145,12 +145,12 @@ function ObjectivePanel({ classId, o, names }: { classId: number; o: MapObjectiv
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={body ? 7 : 3}
-              placeholder="Scrivi qui la tua attivita', o chiedi una bozza all'assistente e poi adattala."
+              placeholder="Scrivi qui la tua attività, o chiedi una bozza all'assistente e poi adattala."
             />
             {hasNewProposal && (
               <div className="rounded-md border border-dashed p-2 text-xs text-muted-foreground">
                 <div className="mb-1 flex items-center justify-between">
-                  <span>Ultima bozza dell'assistente (il tuo testo non e' stato toccato)</span>
+                  <span>Ultima bozza dell'assistente (il tuo testo non è stato toccato)</span>
                   <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setBody(o.activity!.aiDraft)}>
                     Usa questa
                   </Button>
@@ -197,7 +197,7 @@ export default function CattedraMappa() {
             <Grid3x3 className="h-7 w-7 text-primary" /> Mappa {terms.group === "corso" ? "del corso" : "della classe"}
           </h1>
           <p className="text-muted-foreground mt-1 max-w-2xl">
-            Obiettivo per obiettivo, a che punto e' ciascuno secondo le verifiche che hai firmato. I colori parlano
+            Obiettivo per obiettivo, a che punto è ciascuno secondo le verifiche che hai firmato. I colori parlano
             degli obiettivi, non delle persone.
           </p>
         </div>

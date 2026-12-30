@@ -123,7 +123,7 @@ router.post("/onboarding/role", requireAuth, async (req, res): Promise<void> => 
   const existingRole = req.authUser!.role;
 
   if (existingRole && existingRole !== parsed.data.role) {
-    res.status(409).json({ error: "Il ruolo e' gia' stato impostato" });
+    res.status(409).json({ error: "Il ruolo è già stato impostato" });
     return;
   }
 
@@ -232,8 +232,8 @@ router.post("/join-requests", requireAuth, async (req, res): Promise<void> => {
     res.status(409).json({
       error:
         existing.status === "approved"
-          ? "Fai gia' parte di questa classe"
-          : "Hai gia' una richiesta in attesa per questa classe",
+          ? "Fai già parte di questa classe"
+          : "Hai già una richiesta in attesa per questa classe",
     });
     return;
   }
@@ -310,7 +310,7 @@ router.post("/join-requests/:id/approve", requireTeacher, async (req, res): Prom
   const cls = request.classes;
 
   if (joinRequest.status !== "pending") {
-    res.status(409).json({ error: "Questa richiesta e' gia' stata gestita" });
+    res.status(409).json({ error: "Questa richiesta è già stata gestita" });
     return;
   }
 
@@ -394,7 +394,7 @@ router.post("/join-requests/:id/reject", requireTeacher, async (req, res): Promi
   const cls = request.classes;
 
   if (joinRequest.status !== "pending") {
-    res.status(409).json({ error: "Questa richiesta e' gia' stata gestita" });
+    res.status(409).json({ error: "Questa richiesta è già stata gestita" });
     return;
   }
 

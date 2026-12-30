@@ -80,7 +80,7 @@ router.post("/materials/:id/tools/:kind/draft", requireTeacher, async (req, res)
     res.json(teacherView(row));
   } catch (err) {
     req.log.error({ err, kind: target.kind }, "Bozza dello strumento fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare la bozza. Riprova, o scrivila tu." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare la bozza. Riprova, o scrivila tu." });
   }
 });
 
@@ -92,11 +92,11 @@ router.put("/materials/:id/tools/:kind", requireTeacher, async (req, res): Promi
   if (!target) return;
   const parsed = SaveBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Il testo non puo' essere vuoto" });
+    res.status(400).json({ error: "Il testo non può essere vuoto" });
     return;
   }
   if (parsed.data.shared && !SHAREABLE_KINDS.has(target.kind)) {
-    res.status(400).json({ error: "Questo strumento e' solo per il docente e non si condivide con la classe" });
+    res.status(400).json({ error: "Questo strumento è solo per il docente e non si condivide con la classe" });
     return;
   }
   const values = { body: parsed.data.body, shared: parsed.data.shared, updatedByTeacherId: req.teacher!.id, updatedAt: new Date() };

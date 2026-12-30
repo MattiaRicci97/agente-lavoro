@@ -15,7 +15,7 @@ let _anthropic: Anthropic | null = null;
 function getAnthropic(): Anthropic {
   if (!_anthropic) {
     if (!process.env.ANTHROPIC_API_KEY) {
-      throw new AiError("L'assistente non e' configurato su questo server (manca ANTHROPIC_API_KEY).");
+      throw new AiError("L'assistente non è configurato su questo server (manca ANTHROPIC_API_KEY).");
     }
     _anthropic = new Anthropic();
   }
@@ -59,7 +59,7 @@ export function extractJson<T>(text: string): T {
     return JSON.parse(slice.trim()) as T;
   } catch {
     // Tipicamente accade quando la risposta e' stata troncata dal limite di token.
-    throw new AiError("La risposta dell'AI e' incompleta o non in formato valido. Riprova.");
+    throw new AiError("La risposta dell'AI è incompleta o non in formato valido. Riprova.");
   }
 }
 
@@ -233,7 +233,7 @@ export async function classifyCurriculumTopic(
 export function parseCurriculumTag(raw: unknown, candidates: ObjectiveCandidate[]): CurriculumTagResult {
   const parsed = CurriculumTagSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new AiError("La classificazione dell'AI non e' nel formato atteso.");
+    throw new AiError("La classificazione dell'AI non è nel formato atteso.");
   }
   const allowed = new Set(candidates.map((c) => c.code));
   const objectiveCodes = Array.from(new Set(parsed.data.objectiveCodes.filter((c) => allowed.has(c)))).slice(0, 5);
@@ -462,7 +462,7 @@ export async function gradeWrittenExam(
   const raw = extractJson<Record<string, unknown>>(textBlock.text);
   const graded = WrittenExamGradeSchema.safeParse(raw);
   if (!graded.success) {
-    throw new AiError("La correzione dell'AI non e' nel formato atteso. Riprova.");
+    throw new AiError("La correzione dell'AI non è nel formato atteso. Riprova.");
   }
   return { ...graded.data, rubricScores: raw.rubricScores, diagnosis: parseDiagnosis(raw.diagnosis, candidates) };
 }
@@ -682,7 +682,7 @@ export async function correctPhotoHomework(
   const raw = extractJson<Record<string, unknown>>(textBlock.text);
   const parsed = PhotoCorrectionSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new AiError("La correzione dell'AI non e' nel formato atteso. Riprova.");
+    throw new AiError("La correzione dell'AI non è nel formato atteso. Riprova.");
   }
   return { ...parsed.data, diagnosis: parseDiagnosis(raw.diagnosis, candidates) };
 }
@@ -976,7 +976,7 @@ export async function draftRecoveryActivity(input: {
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const parsed = ActivityDraftSchema.safeParse(extractJson<unknown>(textBlock.text));
-  if (!parsed.success) throw new AiError("La bozza dell'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("La bozza dell'AI non è nel formato atteso. Riprova.");
   return parsed.data;
 }
 
@@ -1011,7 +1011,7 @@ export async function generateFollowupExam(input: {
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const parsed = FollowupExamSchema.safeParse(extractJson<unknown>(textBlock.text));
-  if (!parsed.success) throw new AiError("La verifica proposta dall'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("La verifica proposta dall'AI non è nel formato atteso. Riprova.");
   return parsed.data.prompt;
 }
 
@@ -1118,7 +1118,7 @@ export async function askCourseAssistant(input: {
     }
     messages.push({ role: "user", content: results });
   }
-  throw new AiError("L'assistente non e' riuscito a concludere la risposta");
+  throw new AiError("L'assistente non è riuscito a concludere la risposta");
 }
 
 /**
@@ -1154,7 +1154,7 @@ export async function draftMaterialTool(input: {
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const text = textBlock.text.trim();
-  if (text.length < 20) throw new AiError("La bozza dell'AI e' troppo breve. Riprova.");
+  if (text.length < 20) throw new AiError("La bozza dell'AI è troppo breve. Riprova.");
   return text;
 }
 
@@ -1338,6 +1338,6 @@ export async function generateReviewPlan(input: {
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") throw new AiError("L'assistente non ha risposto. Riprova.");
   const parsed = ReviewPlanSchema.safeParse(extractJson<unknown>(textBlock.text));
-  if (!parsed.success) throw new AiError("Il piano proposto dall'AI non e' nel formato atteso. Riprova.");
+  if (!parsed.success) throw new AiError("Il piano proposto dall'AI non è nel formato atteso. Riprova.");
   return parsed.data;
 }

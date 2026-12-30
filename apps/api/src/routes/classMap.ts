@@ -203,7 +203,7 @@ router.post("/classes/:id/objectives/:objectiveId/activity-draft", requireTeache
     res.json({ aiDraft: saved.aiDraft, body: saved.body, updatedAt: saved.updatedAt });
   } catch (err) {
     req.log.error({ err }, "Bozza attivita' fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare l'attivita'. Riprova, o scrivila tu." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare l'attività. Riprova, o scrivila tu." });
   }
 });
 

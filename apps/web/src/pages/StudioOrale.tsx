@@ -153,7 +153,7 @@ export default function StudioOrale() {
                 <h1 className="text-2xl font-bold text-secondary">Interrogazione: {material.title}</h1>
                 <p className="text-muted-foreground text-sm">
                   {topic && <strong className="block mb-1 text-foreground">Argomento: {topic}</strong>}
-                  Il prof. virtuale ti fara' delle domande sull'argomento, incalzando e chiedendo collegamenti — e se vuoi,
+                  Il prof. virtuale ti farà delle domande sull'argomento, incalzando e chiedendo collegamenti — e se vuoi,
                   a voce, come una vera interrogazione.
                 </p>
               </div>
@@ -163,7 +163,7 @@ export default function StudioOrale() {
                   <div className="flex items-center gap-2">
                     <Volume2 className="h-4 w-4 text-secondary" />
                     <div>
-                      <Label htmlFor="voiceMode" className="cursor-pointer">Modalita' voce</Label>
+                      <Label htmlFor="voiceMode" className="cursor-pointer">Modalità voce</Label>
                       <p className="text-xs text-muted-foreground">
                         {support.tts
                           ? "Il prof parla e tu rispondi col microfono."

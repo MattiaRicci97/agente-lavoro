@@ -288,7 +288,7 @@ router.post("/materials/:id/questions/hints", requireTeacher, async (req, res): 
     res.json({ prepared: drafts.size });
   } catch (err) {
     req.log.error({ err }, "Generazione aiuti fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare gli aiuti. Riprova, o scrivili tu." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare gli aiuti. Riprova, o scrivili tu." });
   }
 });
 

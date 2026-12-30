@@ -122,7 +122,7 @@ export default function SignUp() {
             </p>
           </form>
           <p className="text-sm text-muted-foreground text-center mt-4">
-            Hai gia' un account?{" "}
+            Hai già un account?{" "}
             <Link href="/sign-in" className="text-primary hover:underline">
               Accedi
             </Link>

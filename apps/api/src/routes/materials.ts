@@ -131,7 +131,7 @@ router.post("/materials", requireTeacher, async (req, res): Promise<void> => {
 
   if (fileUrl) {
     if (!fileName) {
-      res.status(400).json({ error: "fileName e' richiesto quando si carica un file" });
+      res.status(400).json({ error: "fileName è richiesto quando si carica un file" });
       return;
     }
     if (!isOwnUpload(req.authUserId!, fileUrl)) {

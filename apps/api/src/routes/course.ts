@@ -119,7 +119,7 @@ router.post("/courses/chat", requireAuth, async (req, res): Promise<void> => {
     res.json({ answer, sources: toSources(ordered), passages: ordered.map((p, i) => ({ n: i + 1, label: sourceLabel(p), materialId: p.materialId })) });
   } catch (err) {
     req.log.error({ err }, "Chat del corso fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a rispondere. Riprova tra poco." });
+    res.status(502).json({ error: "L'assistente non è riuscito a rispondere. Riprova tra poco." });
   }
 });
 
@@ -180,7 +180,7 @@ router.post("/courses/review-plan", requireAuth, async (req, res): Promise<void>
     res.status(201).json({ id: saved.id, topic, subject, plan, createdAt: saved.createdAt });
   } catch (err) {
     req.log.error({ err }, "Piano di ripasso fallito");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare il piano. Riprova tra poco." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare il piano. Riprova tra poco." });
   }
 });
 

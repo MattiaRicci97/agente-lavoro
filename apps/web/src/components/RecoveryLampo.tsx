@@ -65,7 +65,7 @@ export function RecoveryLampo({ due, onDone }: { due: RecoveryDue[]; onDone: () 
             <h2 className="text-2xl font-bold text-secondary">Richiami di oggi completati</h2>
             <p className="text-muted-foreground">
               {known} su {cards.length} ti sono tornati subito.{" "}
-              {known < cards.length ? "Gli altri li rivedrai al prossimo giro: e' cosi' che si fissano." : "Ottimo lavoro."}
+              {known < cards.length ? "Gli altri li rivedrai al prossimo giro: è così che si fissano." : "Ottimo lavoro."}
             </p>
             <Button onClick={onDone}>Continua</Button>
           </CardContent>

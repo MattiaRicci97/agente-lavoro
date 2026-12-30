@@ -155,7 +155,7 @@ router.post("/assistant", requireTeacher, async (req, res): Promise<void> => {
     res.json({ answer: names.reveal(answer) });
   } catch (err) {
     req.log.error({ err }, "Teacher assistant failed");
-    res.status(500).json({ error: "L'assistente non e' riuscito a rispondere. Riprova." });
+    res.status(500).json({ error: "L'assistente non è riuscito a rispondere. Riprova." });
   }
 });
 

@@ -155,7 +155,7 @@ router.post("/classes/:id/guided-activities", requireTeacher, async (req, res): 
   const available = new Set((await courseMaterials(cls.id, data.subject)).map((m) => m.id));
   const materialIds = Array.from(new Set(data.materialIds));
   if (!materialIds.every((id) => available.has(id))) {
-    res.status(400).json({ error: "Uno dei materiali scelti non e' condiviso con questa classe per questa materia" });
+    res.status(400).json({ error: "Uno dei materiali scelti non è condiviso con questa classe per questa materia" });
     return;
   }
   const allowedObjectives = new Set(
@@ -207,7 +207,7 @@ router.delete("/guided-activities/:id", requireTeacher, async (req, res): Promis
   const id = parseId(req.params.id);
   const [activity] = id ? await db.select().from(guidedActivitiesTable).where(eq(guidedActivitiesTable.id, id)) : [];
   if (!activity || !(await classForTeacher(req.teacher!.id, activity.classId))) {
-    res.status(404).json({ error: "Attivita' non trovata" });
+    res.status(404).json({ error: "Attività non trovata" });
     return;
   }
   await db.delete(guidedActivitiesTable).where(eq(guidedActivitiesTable.id, activity.id));
@@ -280,7 +280,7 @@ const ChatBody = z.object({ question: z.string().trim().min(1).max(2000), histor
 router.post("/guided-activities/:id/chat", requireAuth, async (req, res): Promise<void> => {
   const found = await activityForStudent(req.authUserId!, parseId(req.params.id));
   if (!found) {
-    res.status(404).json({ error: "Attivita' non trovata" });
+    res.status(404).json({ error: "Attività non trovata" });
     return;
   }
   const parsed = ChatBody.safeParse(req.body);
@@ -324,7 +324,7 @@ router.post("/guided-activities/:id/chat", requireAuth, async (req, res): Promis
     res.json({ answer, passages: ordered.map((p, i) => ({ n: i + 1, label: sourceLabel(p), materialId: p.materialId })) });
   } catch (err) {
     req.log.error({ err }, "Chat dell'attivita' guidata fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a rispondere. Riprova tra poco." });
+    res.status(502).json({ error: "L'assistente non è riuscito a rispondere. Riprova tra poco." });
   }
 });
 
@@ -336,7 +336,7 @@ router.post("/guided-activities/:id/chat", requireAuth, async (req, res): Promis
 router.post("/guided-activities/:id/complete", requireAuth, async (req, res): Promise<void> => {
   const found = await activityForStudent(req.authUserId!, parseId(req.params.id));
   if (!found) {
-    res.status(404).json({ error: "Attivita' non trovata" });
+    res.status(404).json({ error: "Attività non trovata" });
     return;
   }
   const parsed = z.object({ history: History }).safeParse(req.body);
@@ -350,7 +350,7 @@ router.post("/guided-activities/:id/complete", requireAuth, async (req, res): Pr
     .from(guidedActivitySessionsTable)
     .where(and(eq(guidedActivitySessionsTable.activityId, activity.id), eq(guidedActivitySessionsTable.studentId, student.id)));
   if (!session || session.turns < 1) {
-    res.status(409).json({ error: "Prima di chiudere l'attivita' prova a lavorarci con l'assistente." });
+    res.status(409).json({ error: "Prima di chiudere l'attività prova a lavorarci con l'assistente." });
     return;
   }
 

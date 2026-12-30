@@ -60,7 +60,7 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   // Richiesta malformata o troppo grande (errori di Express, 4xx).
   const status = (err as { status?: unknown } | null)?.status;
   if (typeof status === "number" && status >= 400 && status < 500) {
-    res.status(status).json({ error: status === 413 ? "Il contenuto inviato e' troppo grande." : "Richiesta non valida." });
+    res.status(status).json({ error: status === 413 ? "Il contenuto inviato è troppo grande." : "Richiesta non valida." });
     return;
   }
   // Il dettaglio resta nel log: un errore del database contiene la query e i suoi dati.

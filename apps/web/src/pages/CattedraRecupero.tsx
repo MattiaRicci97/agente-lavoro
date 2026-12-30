@@ -97,7 +97,7 @@ function Followup({ set }: { set: RecoverySet }) {
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Quando gli studenti consegnano, la correggi e la firmi in "Da validare": e' quella firma a dire cosa e' stato recuperato.
+            Quando gli studenti consegnano, la correggi e la firmi in "Da validare": è quella firma a dire cosa è stato recuperato.
           </p>
         )}
       </div>
@@ -321,7 +321,7 @@ function SetCard({ set }: { set: RecoverySet }) {
         {isDraft && missing > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/40 p-3 text-sm">
             <span>
-              {missing === set.objectives.length ? "Nessuna domanda ancora." : `${missing} obiettivi senza domande.`} L'assistente puo'
+              {missing === set.objectives.length ? "Nessuna domanda ancora." : `${missing} obiettivi senza domande.`} L'assistente può
               proporle; tu le rileggi.
             </span>
             <Button size="sm" onClick={() => call.mutate({ path: `/api/recovery-sets/${set.id}/generate`, method: "POST" })} disabled={call.isPending}>
@@ -374,8 +374,8 @@ function SetCard({ set }: { set: RecoverySet }) {
                 <Input className="w-40 bg-card" value={intervals} onChange={(e) => setIntervals(e.target.value)} />
               </div>
               <p className="flex-1 text-xs text-muted-foreground min-w-48">
-                Ogni studente riceve solo gli obiettivi della propria diagnosi, uno per giro. E' pratica: non crea voti e non
-                entra nel registro. Nulla parte finche' non approvi.
+                Ogni studente riceve solo gli obiettivi della propria diagnosi, uno per giro. È pratica: non crea voti e non
+                entra nel registro. Nulla parte finché non approvi.
               </p>
             </div>
             <div className="flex flex-wrap justify-between gap-2">
@@ -384,7 +384,7 @@ function SetCard({ set }: { set: RecoverySet }) {
                 className="text-muted-foreground"
                 disabled={call.isPending}
                 onClick={() => {
-                  if (window.confirm("Scartare questo recupero? Agli studenti non arrivera' nulla.")) {
+                  if (window.confirm("Scartare questo recupero? Agli studenti non arriverà nulla.")) {
                     call.mutate({ path: `/api/recovery-sets/${set.id}`, method: "DELETE" });
                   }
                 }}

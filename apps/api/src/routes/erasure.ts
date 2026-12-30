@@ -9,7 +9,7 @@ import { passwordMatches } from "../lib/supabase";
 const router: IRouter = Router();
 
 const failed = (res: Response) =>
-  res.status(502).json({ error: "La cancellazione non e' andata a buon fine. Riprova tra poco." });
+  res.status(502).json({ error: "La cancellazione non è andata a buon fine. Riprova tra poco." });
 
 /** Il coordinatore toglie uno studente dal corso, con i dati di quel corso. */
 router.delete("/students/:id", requireTeacher, async (req, res): Promise<void> => {

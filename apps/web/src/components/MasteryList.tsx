@@ -18,8 +18,8 @@ export function MasteryList({ rows, audience }: { rows: MasteryRow[]; audience: 
         </CardTitle>
         <CardDescription>
           {audience === "docente"
-            ? "Lo stato viene dalle verifiche che hai firmato. La pratica autonoma e' mostrata a parte e non entra nel registro."
-            : "Lo stato viene dalle verifiche corrette dal docente. La pratica ti aiuta a consolidare, ma non e' un voto."}
+            ? "Lo stato viene dalle verifiche che hai firmato. La pratica autonoma è mostrata a parte e non entra nel registro."
+            : "Lo stato viene dalle verifiche corrette dal docente. La pratica ti aiuta a consolidare, ma non è un voto."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">

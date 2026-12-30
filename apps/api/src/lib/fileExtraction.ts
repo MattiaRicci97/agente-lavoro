@@ -18,7 +18,7 @@ function isPlainText(fileName: string): boolean {
 export class EmptyExtractedContentError extends Error {
   constructor(fileName: string) {
     super(
-      `Non e' stato possibile estrarre del testo dal file "${fileName}". ` +
+      `Non è stato possibile estrarre del testo dal file "${fileName}". ` +
         "Potrebbe trattarsi di un PDF composto solo da immagini scansionate.",
     );
     this.name = "EmptyExtractedContentError";

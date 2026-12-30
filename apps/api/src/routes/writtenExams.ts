@@ -77,7 +77,7 @@ function approvedRubric(exam: typeof writtenExamsTable.$inferSelect) {
 async function examWithEditableRubric(
   req: Request,
   res: Response,
-  lockedMessage = "Ci sono gia' consegne: la griglia non si puo' piu' cambiare.",
+  lockedMessage = "Ci sono già consegne: la griglia non si può più cambiare.",
 ) {
   const id = Number(req.params.id);
   const [exam] = Number.isInteger(id) ? await db.select().from(writtenExamsTable).where(eq(writtenExamsTable.id, id)) : [];
@@ -341,7 +341,7 @@ router.post("/materials/:id/written-exams", requireTeacher, async (req, res): Pr
  * ha consegnato: dopo, cambierebbe il compito sotto i piedi di chi l'ha svolto.
  */
 router.put("/written-exams/:id/prompt", requireTeacher, async (req, res): Promise<void> => {
-  const exam = await examWithEditableRubric(req, res, "Ci sono gia' consegne: la traccia non si puo' piu' cambiare.");
+  const exam = await examWithEditableRubric(req, res, "Ci sono già consegne: la traccia non si può più cambiare.");
   if (!exam) return;
   const parsed = z.object({ prompt: z.string().trim().min(20).max(12000) }).safeParse(req.body);
   if (!parsed.success) {
@@ -378,7 +378,7 @@ router.post("/written-exams/:id/rubric-draft", requireTeacher, async (req, res):
     res.json(teacherRubric(updated));
   } catch (err) {
     req.log.error({ err }, "Generazione griglia fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a proporre una griglia. Riprova, o scrivila tu." });
+    res.status(502).json({ error: "L'assistente non è riuscito a proporre una griglia. Riprova, o scrivila tu." });
   }
 });
 

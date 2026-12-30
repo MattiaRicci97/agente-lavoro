@@ -216,7 +216,7 @@ export class RecoveryError extends Error {}
  * almeno una domanda approvata, uno per intervallo.
  */
 export async function approveAndDistribute(set: RecoverySet, teacherId: number, now = new Date()) {
-  if (set.status !== "bozza") throw new RecoveryError("Questo recupero e' gia' stato approvato");
+  if (set.status !== "bozza") throw new RecoveryError("Questo recupero è già stato approvato");
   const questions = await db
     .select()
     .from(recoveryQuestionsTable)
@@ -252,7 +252,7 @@ export async function approveAndDistribute(set: RecoverySet, teacherId: number, 
       .set({ status: "approvato", approvedByTeacherId: teacherId, approvedAt: now, intervalsDays: intervals })
       .where(and(eq(recoverySetsTable.id, set.id), eq(recoverySetsTable.status, "bozza")))
       .returning({ id: recoverySetsTable.id });
-    if (!updated) throw new RecoveryError("Questo recupero e' gia' stato approvato");
+    if (!updated) throw new RecoveryError("Questo recupero è già stato approvato");
     if (items.length) await tx.insert(recoveryItemsTable).values(items);
 
     // Un avviso per studente, che nomina gli obiettivi e mai un giudizio.

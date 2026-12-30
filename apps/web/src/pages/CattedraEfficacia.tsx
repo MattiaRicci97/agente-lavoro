@@ -142,7 +142,7 @@ export default function CattedraEfficacia() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Per recupero</CardTitle>
-                <CardDescription>Una riga per ogni set approvato. "—" significa che il riscontro non e' ancora stato firmato.</CardDescription>
+                <CardDescription>Una riga per ogni set approvato. "—" significa che il riscontro non è ancora stato firmato.</CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
                 <table className="w-full text-sm">

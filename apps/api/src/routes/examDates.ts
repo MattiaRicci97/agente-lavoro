@@ -208,7 +208,7 @@ router.post("/exam-dates/:id/plan", requireAuth, async (req, res): Promise<void>
     .map((d) => d.toISOString().slice(0, 10));
 
   if (!dueDates.length) {
-    res.status(400).json({ error: "La verifica e' troppo vicina per pianificare un ripasso" });
+    res.status(400).json({ error: "La verifica è troppo vicina per pianificare un ripasso" });
     return;
   }
 

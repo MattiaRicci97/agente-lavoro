@@ -3,7 +3,7 @@ const OFFLINE = "Non riusciamo a collegarci a Sillabo. Controlla la connessione 
 
 const BY_MESSAGE: Array<[RegExp, string]> = [
   [/invalid login credentials/i, "Email o password non corretti"],
-  [/user already registered/i, "Esiste gia' un account con questa email"],
+  [/user already registered/i, "Esiste già un account con questa email"],
   [/email not confirmed/i, "Devi prima confermare la tua email: controlla la casella di posta"],
   [/unable to validate email/i, "Indirizzo email non valido"],
   [/different from the old password/i, "La nuova password deve essere diversa da quella attuale"],
@@ -14,8 +14,8 @@ const BY_MESSAGE: Array<[RegExp, string]> = [
 
 const BY_CODE: Record<string, string> = {
   invalid_credentials: "Email o password non corretti",
-  user_already_exists: "Esiste gia' un account con questa email",
-  email_exists: "Esiste gia' un account con questa email",
+  user_already_exists: "Esiste già un account con questa email",
+  email_exists: "Esiste già un account con questa email",
   email_not_confirmed: "Devi prima confermare la tua email: controlla la casella di posta",
   email_address_invalid: "Indirizzo email non valido",
   same_password: "La nuova password deve essere diversa da quella attuale",

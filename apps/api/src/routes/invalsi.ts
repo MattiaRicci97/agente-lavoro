@@ -162,7 +162,7 @@ router.post("/classes/:id/invalsi-tests", requireTeacher, async (req, res): Prom
     res.status(201).json(await teacherDetail(test));
   } catch (err) {
     req.log.error({ err }, "Generazione prova INVALSI fallita");
-    res.status(502).json({ error: "L'assistente non e' riuscito a preparare la prova. Riprova tra poco." });
+    res.status(502).json({ error: "L'assistente non è riuscito a preparare la prova. Riprova tra poco." });
   }
 });
 
@@ -180,7 +180,7 @@ async function draftTest(req: Parameters<Parameters<typeof router.get>[1]>[0], r
     return null;
   }
   if (test.status !== "bozza") {
-    res.status(409).json({ error: "La prova e' gia' pubblicata: non si puo' piu' modificare. Puoi ritirarla e prepararne un'altra." });
+    res.status(409).json({ error: "La prova è già pubblicata: non si può più modificare. Puoi ritirarla e prepararne un'altra." });
     return null;
   }
   return test;
@@ -212,7 +212,7 @@ router.post("/invalsi-tests/:id/items", requireTeacher, async (req, res): Promis
   }
   const existing = await itemsOf(test.id);
   if (existing.length >= MAX_ITEMS) {
-    res.status(400).json({ error: `Una prova puo' avere al massimo ${MAX_ITEMS} quesiti.` });
+    res.status(400).json({ error: `Una prova può avere al massimo ${MAX_ITEMS} quesiti.` });
     return;
   }
   await db.insert(invalsiItemsTable).values({ testId: test.id, ord: existing.length, ...parsed.data, authorType: "docente" });
@@ -395,7 +395,7 @@ router.post("/invalsi-tests/:id/submit", requireAuth, async (req, res): Promise<
     .onConflictDoNothing()
     .returning();
   if (!inserted.length) {
-    res.status(409).json({ error: "Hai gia' consegnato questa prova." });
+    res.status(409).json({ error: "Hai già consegnato questa prova." });
     return;
   }
   res.status(201).json(resultView(test, items, answers, score, total));

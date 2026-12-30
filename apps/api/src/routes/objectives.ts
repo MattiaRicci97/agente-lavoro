@@ -241,7 +241,7 @@ router.patch("/institutions/:id/objectives/:objectiveId", requireTeacher, async 
 
   if (objective.institutionId === null) {
     if (requires) {
-      res.status(400).json({ error: "Le propedeuticita' del catalogo base non si modificano dall'istituto" });
+      res.status(400).json({ error: "Le propedeuticità del catalogo base non si modificano dall'istituto" });
       return;
     }
     const now = new Date();
@@ -290,7 +290,7 @@ router.patch("/institutions/:id/objectives/:objectiveId", requireTeacher, async 
             )
         : [];
       if (rows.length !== new Set(requires).size || rows.some((r) => r.id === objectiveId)) {
-        res.status(400).json({ error: "Propedeuticita' non valide" });
+        res.status(400).json({ error: "Propedeuticità non valide" });
         return;
       }
       await db
@@ -440,7 +440,7 @@ router.post("/materials/:id/objectives/suggest", requireTeacher, async (req, res
     res.json({ suggestions, topic: result.topic, subtopic: result.subtopic });
   } catch (err) {
     req.log.error({ err }, "Suggerimento obiettivi fallito");
-    res.status(502).json({ error: "L'assistente non e' riuscito a proporre gli obiettivi. Riprova." });
+    res.status(502).json({ error: "L'assistente non è riuscito a proporre gli obiettivi. Riprova." });
   }
 });
 
