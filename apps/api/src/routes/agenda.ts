@@ -82,8 +82,9 @@ router.get("/me/agenda", requireAuth, async (req, res): Promise<void> => {
       if (e.recoverySetId !== null && !mySets.has(e.recoverySetId)) continue;
       items.push({
         kind: "compito",
-        title: `${e.recoverySetId !== null ? "Verifica di riscontro" : (EXAM_TYPE[e.examType] ?? "Compito")}: ${e.materialTitle}`,
-        subtitle: e.subject,
+        title: e.materialTitle,
+        // Il tipo sta nella seconda riga: davanti al titolo, sul telefono, lo nascondeva.
+        subtitle: `${e.recoverySetId !== null ? "Verifica di riscontro" : (EXAM_TYPE[e.examType] ?? "Compito")} · ${e.subject}`,
         dueDate: e.dueDate,
         link: `/studio/material/${e.materialId}/scritto`,
       });
@@ -106,7 +107,7 @@ router.get("/me/agenda", requireAuth, async (req, res): Promise<void> => {
     const done = new Set(completed.map((c) => c.activityId));
     for (const a of activities) {
       if (done.has(a.id)) continue;
-      items.push({ kind: "attivita", title: `Attività guidata: ${a.title}`, subtitle: a.subject, dueDate: a.dueDate, link: `/studio/attivita/${a.id}` });
+      items.push({ kind: "attivita", title: a.title, subtitle: `Attività guidata · ${a.subject}`, dueDate: a.dueDate, link: `/studio/attivita/${a.id}` });
     }
   }
 
@@ -141,7 +142,7 @@ router.get("/me/agenda", requireAuth, async (req, res): Promise<void> => {
     const done = new Set(taken.map((t) => t.testId));
     for (const t of tests) {
       if (done.has(t.id)) continue;
-      items.push({ kind: "prova", title: `Allenamento INVALSI: ${t.title}`, subtitle: `${t.subject} · circa ${t.minutes} min`, dueDate: null, link: `/studio/prova/${t.id}` });
+      items.push({ kind: "prova", title: t.title, subtitle: `Allenamento INVALSI · ${t.subject} · circa ${t.minutes} min`, dueDate: null, link: `/studio/prova/${t.id}` });
     }
   }
 

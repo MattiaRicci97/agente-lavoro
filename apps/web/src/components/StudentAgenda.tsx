@@ -48,16 +48,19 @@ function Row({ e }: { e: AgendaEntry }) {
   const body = (
     <div className={`flex items-center gap-3 px-4 py-3 ${e.link ? "cursor-pointer transition-colors hover:bg-muted/40" : ""}`}>
       <Icon className="h-5 w-5 shrink-0 text-secondary" />
-      <div className="min-w-0 flex-1">
-        <div className="line-clamp-2 font-medium leading-snug">{e.title}</div>
-        <div className="truncate text-xs text-muted-foreground">
-          {e.kind === "verifica" ? "In calendario · " : ""}
-          {e.subtitle}
+      {/* Sul telefono la scadenza va sotto: di fianco toglierebbe spazio al titolo. */}
+      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="break-words font-medium leading-snug">{e.title}</div>
+          <div className="text-xs text-muted-foreground">
+            {e.kind === "verifica" ? "In calendario · " : ""}
+            {e.subtitle}
+          </div>
         </div>
+        <Badge variant="outline" className={`mt-1.5 shrink-0 font-normal sm:mt-0 ${WHEN_STYLE[e.when]}`}>
+          {whenLabel(e)}
+        </Badge>
       </div>
-      <Badge variant="outline" className={`shrink-0 font-normal ${WHEN_STYLE[e.when]}`}>
-        {whenLabel(e)}
-      </Badge>
       {e.link && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
     </div>
   );

@@ -136,7 +136,7 @@ function TestCard({ test, onChanged }: { test: Test; onChanged: () => void }) {
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Users className="h-4 w-4 text-muted-foreground" />
               <span>
-                <strong>{completed}</strong> su {test.results.classSize} l'hanno svolta
+                <strong>{completed}</strong> su {test.results.classSize} {completed === 1 ? "l'ha svolta" : "l'hanno svolta"}
                 {test.results.averagePercent !== null && ` · media ${test.results.averagePercent}% di risposte corrette`}
               </span>
             </div>

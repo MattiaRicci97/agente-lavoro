@@ -53,7 +53,7 @@ export function MaterialParticipation({ materialId }: { materialId: number }) {
           <div key={c.id}>
             <div className="flex items-center gap-2 text-sm font-medium">
               <Eye className="h-4 w-4 text-muted-foreground" />
-              {c.name}: {c.opened} su {c.total} l'hanno aperto
+              {c.name}: {c.opened} su {c.total} {c.opened === 1 ? "l'ha aperto" : "l'hanno aperto"}
             </div>
             {c.total === 0 ? (
               <p className="mt-1 text-xs text-muted-foreground">Nessuno studente in questa classe.</p>
@@ -61,7 +61,7 @@ export function MaterialParticipation({ materialId }: { materialId: number }) {
               <p className="mt-1 text-xs text-muted-foreground">L'hanno aperto tutti.</p>
             ) : (
               <>
-                <p className="mt-1 text-xs text-muted-foreground">Non l'hanno ancora aperto:</p>
+                <p className="mt-1 text-xs text-muted-foreground">{c.notOpened.length === 1 ? "Non l'ha ancora aperto:" : "Non l'hanno ancora aperto:"}</p>
                 <Names names={c.notOpened} />
               </>
             )}

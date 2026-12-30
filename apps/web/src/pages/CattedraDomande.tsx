@@ -272,7 +272,7 @@ export default function CattedraDomande() {
     onSuccess: (data) => {
       toast({
         title: "Domande approvate",
-        description: `${data.approved} domande sono ora disponibili per gli studenti.`,
+        description: data.approved === 1 ? "1 domanda è ora disponibile per gli studenti." : `${data.approved} domande sono ora disponibili per gli studenti.`,
       });
       refresh();
     },
@@ -311,7 +311,7 @@ export default function CattedraDomande() {
       toast({
         title: data.prepared ? "Aiuti preparati" : "Nessun aiuto da preparare",
         description: data.prepared
-          ? `Proposti per ${data.prepared} domande. Rileggili: gli studenti li vedranno solo dopo la tua approvazione.`
+          ? `Proposti per ${data.prepared} ${data.prepared === 1 ? "domanda" : "domande"}. Rileggili: gli studenti li vedranno solo dopo la tua approvazione.`
           : "Tutte le domande hanno già i loro aiuti.",
       });
       refresh();

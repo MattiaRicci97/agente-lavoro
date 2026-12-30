@@ -51,7 +51,7 @@ function SummaryBlock({ s }: { s: Summary }) {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Users className="h-4 w-4 text-muted-foreground" />
         <span>
-          <strong>{s.completed}</strong> su {s.classSize} l'hanno completata
+          <strong>{s.completed}</strong> su {s.classSize} {s.completed === 1 ? "l'ha completata" : "l'hanno completata"}
           {s.started > s.completed && ` · ${s.started - s.completed} in corso`}
         </span>
       </div>
@@ -71,7 +71,7 @@ function SummaryBlock({ s }: { s: Summary }) {
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span>{o.title}</span>
                       <span className="text-xs text-muted-foreground tabular-nums">
-                        {touched === 0 ? "non affrontato" : `${o.incerto} con incertezze · ${o.sicuro} sicuri`}
+                        {touched === 0 ? "non affrontato" : `${o.incerto} con incertezze · ${o.sicuro} ${o.sicuro === 1 ? "sicuro" : "sicuri"}`}
                       </span>
                     </div>
                     {touched > 0 && (
