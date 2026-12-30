@@ -62,7 +62,6 @@ export default function StudioAttivita() {
         body: JSON.stringify({ question: q, history: history().slice(-12) }),
       }),
     onSuccess: (res) => setMessages((cur) => [...cur, { role: "assistant", content: res.answer, passages: res.passages }]),
-    onError,
   });
 
   const complete = useMutation({
@@ -82,9 +81,17 @@ export default function StudioAttivita() {
   function send(text?: string) {
     const q = (text ?? question).trim();
     if (!q || chat.isPending) return;
-    setMessages((cur) => [...cur, { role: "user", content: q }]);
-    setQuestion("");
-    chat.mutate(q);
+    const sent: Message = { role: "user", content: q };
+    setMessages((cur) => [...cur, sent]);
+    if (text === undefined) setQuestion("");
+    chat.mutate(q, {
+      onError: (err) => {
+        // Non e' arrivato: non resta nella chat come inviato e torna nella casella, davanti a cio' che ha scritto intanto.
+        setMessages((cur) => cur.filter((m) => m !== sent));
+        if (text === undefined) setQuestion((cur) => [q, cur].filter(Boolean).join("\n"));
+        onError(err);
+      },
+    });
   }
 
   if (isLoading) {
@@ -131,7 +138,8 @@ export default function StudioAttivita() {
     );
   }
 
-  const userTurns = messages.filter((m) => m.role === "user").length;
+  // Contano le risposte arrivate, come sul server: li' ogni risposta riuscita e' un passo, e con meno di due non c'e' riepilogo.
+  const answers = messages.filter((m) => m.role === "assistant").length;
   const busy = chat.isPending || complete.isPending;
 
   return (
@@ -171,6 +179,12 @@ export default function StudioAttivita() {
                   L'assistente ti guida con domande, usando solo i materiali scelti dal docente. Non ti dà la soluzione pronta:
                   ci arrivi tu, un passo alla volta. Non è una verifica e non c'è voto.
                 </p>
+                <p>
+                  Se esci da questa pagina la conversazione non si conserva: rientrando si ricomincia da capo.{" "}
+                  {activity.status === "completata"
+                    ? "L'attività resta comunque completata."
+                    : "Per completare l'attività premi «Ho finito» prima di uscire: compare dopo un paio di risposte."}
+                </p>
                 <Button onClick={() => send("Sono pronto: da dove cominciamo?")} disabled={busy}>
                   Cominciamo
                 </Button>
@@ -206,7 +220,7 @@ export default function StudioAttivita() {
           <div ref={endRef} />
         </div>
 
-        {userTurns >= 2 && (
+        {answers >= 2 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 p-3">
             <span className="text-sm text-muted-foreground">Quando senti di aver capito, chiudi l'attività.</span>
             <Button variant="outline" className="bg-card" onClick={() => complete.mutate()} disabled={busy}>

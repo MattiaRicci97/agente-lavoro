@@ -97,10 +97,8 @@ export default function StudioOrale() {
     stopSpeaking();
     setCurrentMessage("");
 
-    setSession((prev: any) => ({
-      ...prev,
-      messages: [...prev.messages, { id: Date.now(), role: "student", content: messageContent }],
-    }));
+    const sent = { id: Date.now(), role: "student", content: messageContent };
+    setSession((prev: any) => ({ ...prev, messages: [...prev.messages, sent] }));
 
     replySession.mutate(
       { id: session.id, data: { content: messageContent } },
@@ -108,7 +106,9 @@ export default function StudioOrale() {
         onSuccess: (data) => setSession(data),
         onError: (err: any) => {
           toast({ title: "Risposta non inviata", description: err?.data?.error ?? "Riprova tra un momento.", variant: "destructive" });
-          setCurrentMessage(messageContent);
+          // Non e' arrivata: torna nel campo e non resta nella conversazione. Se intanto ha dettato altro, si tiene.
+          setSession((prev: any) => ({ ...prev, messages: prev.messages.filter((m: any) => m !== sent) }));
+          setCurrentMessage((cur) => [messageContent, cur].filter(Boolean).join(" "));
         },
       },
     );
